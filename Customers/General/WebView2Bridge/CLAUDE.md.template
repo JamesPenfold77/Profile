@@ -1,0 +1,50 @@
+# Local Profile EMR environments
+
+<!-- Copy to the root of your Profile app folder as CLAUDE.md and fill in the <placeholders>. -->
+
+Per-environment Profile installs live under `<app root>`. Environments are defined in
+`<launcher folder>\environments.json`.
+
+## HARD RULES (Intrahealth org policy)
+
+- Only work with launcher entries whose `Server` is `Local`. Never connect to, query or change
+  remote hosts (stg / uat / dev / customer servers), even though their client folders live here.
+- Only query the databases under **Approved databases**, and only on `localhost`.
+- Never read or decrypt the `Profile-Enc>` values in `IHEM.ini`. Never enter Profile credentials.
+- Ask before changing `HKLM\SOFTWARE\INTRAHEALTH\EM` registry keys or `IHServer_*` services.
+- Ask before running UPDATE / DELETE / DDL against a database.
+
+## Approved databases
+
+All on `localhost`, confirmed by me as generated demo data:
+
+- `<DemoDb1>`
+- `<DemoDb2>`
+
+## Patient numbers
+
+A patient number I give is the **filenum** unless I say otherwise. Load it with
+`LoadPatientByFilenum("<filenum>")`, passed as a string. `LoadPatient(id)` takes the internal ID. No match returns
+an empty patient with `ID` 0, so always check `pt.ID`.
+
+## Scripting Profile through external.Profile (WebView2 bridge)
+
+Scripts are in `<launcher folder>`: `Start-ProfileDebug.ps1`, `Invoke-ProfileDevTools.ps1`, `bridge.html`,
+`OpenBridge.macro.txt`.
+
+1. I start the client: `Start-ProfileDebug.ps1 -Id <launcher id>`. A running client cannot be switched over;
+   closing a client I have open is my call.
+2. I log in and run `OpenBridge.macro.txt` in that client.
+3. You check `http://127.0.0.1:9222/json/list`, then call
+   `Invoke-ProfileDevTools.ps1 '<js>'` with `chrome.webview.hostObjects.sync.external.Profile`.
+   For several values, wrap them in an arrow function that returns `JSON.stringify(...)`.
+
+Rules:
+- Read-only calls are fine (`Version`, `CurrentUserName`, `Load*`, `Create*Filter`, reading properties).
+- **Ask first** before anything that saves, deletes, merges, sends or executes, for example:
+  - Saving or changing data: `.Save`, `MergePatients`, `MergeDeletePatients`, `OptimizeDatabase`, `DataImport`, `SetPrefSettings`.
+  - Sending anything: `SendPatientSMS`, `SendPatientMessage*`, `SendPushMessage`, `ActivateEMessage`.
+  - Running code: `CallMacro`, `CallMacroOnServer`, `WinExec`, `CreateDotNetObject`, `CreateIHObject`, `LoadExtension`.
+- Only navigate the web view to `file:///` or localhost pages. Any page there gets full Profile access.
+- Avoid modal UI methods (`MsgBox`, `InputValue`, `SelectPatient`, `Show*`). A sync call hangs until the
+  dialog is closed.

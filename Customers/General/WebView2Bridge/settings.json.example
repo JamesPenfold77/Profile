@@ -1,0 +1,17 @@
+{
+  "permissions": {
+    "allow": [
+      "Read(<launcher folder>/**)",
+      "PowerShell(sqlcmd -S localhost -E -C -d <DemoDb1> *)",
+      "PowerShell(Get-CimInstance Win32_Process *)",
+      "PowerShell(Get-NetTCPConnection *)"
+    ],
+    "deny": [
+      "Read(<app root>/**/IHEM.ini)",
+      "PowerShell(reg add *)",
+      "PowerShell(reg delete *)",
+      "PowerShell(Set-ItemProperty HKLM:*)",
+      "PowerShell(Remove-ItemProperty HKLM:*)"
+    ]
+  }
+}

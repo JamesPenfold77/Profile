@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Profile Bridge</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<style>
+  body { font: 14px/1.4 Inter, system-ui, sans-serif; margin: 16px; color: #1f2937; background: #fff; }
+  h1 { font-size: 16px; font-weight: 600; margin: 0 0 8px; }
+  #status { font-size: 13px; }
+  .ok { color: #047857; } .bad { color: #b91c1c; }
+</style>
+</head>
+<body>
+<h1>Profile Bridge</h1>
+<p id="status">Checking for external.Profile…</p>
+<script>
+  // Landing page for automation over WebView2 DevTools.
+  // Open from a Profile macro with params.WebView = True. Only shows status;
+  // every other call is made from outside through the DevTools connection.
+  (function () {
+    var el = document.getElementById('status');
+    try {
+      var P = window.chrome && chrome.webview && chrome.webview.hostObjects
+        ? chrome.webview.hostObjects.sync.external.Profile : null;
+      if (!P) throw new Error('chrome.webview.hostObjects not available');
+      el.textContent = 'Connected: Profile ' + P.FullVersion + ', user ' + P.CurrentUserName;
+      el.className = 'ok';
+    } catch (e) {
+      el.textContent = 'external.Profile not available: ' + e.message;
+      el.className = 'bad';
+    }
+  })();
+</script>
+</body>
+</html>
