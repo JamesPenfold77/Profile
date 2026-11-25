@@ -1,0 +1,283 @@
+TITLE: Lab orders and results: requisitions, specimen collection, transport and referral
+SUB: Product Requirements Document  |  Version 1.0  |  25 November 2026  |  Draft for review
+# Goal
+A provider orders lab tests in Tiger at the point of care. The specimen is collected, labelled and tracked from the community to the lab that performs the test, including referral to an external lab, and the result comes back into Tiger against the original order. No requisition is re-keyed, and no order is left without a result unnoticed.
+SoftLab stays the laboratory system. Tiger owns ordering, collection, transport and the results the clinician sees; SoftLab owns everything that happens inside the lab.
+> How to use this PRD: build every rule in sections A to G and Roles and permissions (R), load the seed data in section I, then run the demo script in section J using SoftLab (SIM). Every rule has a unique ID; tests and cross-references use these IDs.
+# Scope
+TABLE 4816,4816
+In scope | Out of scope
+A: order entry from the test catalogue, order sets, priority, collection mode and site, simple rule-based suggestions, recurring orders, sending orders to SoftLab ;; B: collection list, specimen labels, recording who collected and when, home collection ;; C: transport batches, receipt at the lab, referral to external labs ;; D: results returned from SoftLab and filed on the order ;; E: reconciliation of overdue specimens and orders, unsolicited results, rejected specimens ;; F: collection workload and turnaround reports ;; Audit log for the actions in this PRD | Any AI or machine-learning feature (test suggestions are fixed rules, A3) ;; Lab functions inside SoftLab: accessioning, analyzers, microbiology work-up, blood bank, analyzer QC and calibration (SoftTotalQC), lab workload (SoftWorkload) ;; Message formats, acknowledgements and the integration component (Integration PRD) ;; Results inbox, sign-off, critical results and portal release (Results inbox and review PRD) ;; Tests done in the clinic (Clinic testing PRD) ;; Lab and collection appointments (Scheduling PRD) ;; Reporting notifiable lab results to public health: stays with SoftLab and the existing process
+END
+# Assumptions
+TABLE 1000,8632
+ID | Assumption
+AS.1 | SCC SoftLab is the laboratory system of record for all lab tests in the first phase. Tiger does not replace it.
+AS.2 | Tiger and SoftLab exchange orders, specimen events, results and the test catalogue through the SoftLab integration component. Its messages, acknowledgements and retries are specified in the Integration PRD. This PRD describes only what the user sees and the rules Tiger applies.
+AS.3 | Demo build: "SoftLab (SIM)" stands in for SoftLab and the integration component. It shows the orders Tiger has sent and lets the presenter receive, reject, refer, result and correct them (J).
+AS.4 | Clinics and jurisdictions are POS and Business Unit nodes in the Organisation Structure, as in the Clinic testing PRD (AS.1, AS.2 there). Each performing lab is also a POS.
+END
+## What Tiger does and what SoftLab does
+TABLE 3200,3216,3216
+Workflow | Tiger | SoftLab
+Order entry | Catalogue search, order sets, suggestions, priority, collection details (A) | Receives the order and creates the requisition
+Collection and labels | Collection list, labels, collected by and when (B) | Accessions the specimen on receipt
+Transport | Transport batches from the community, in-transit tracking (C1) | Receipt at the lab (C2); shipping to external labs (C3)
+Testing, QC, calibration | None | All
+Results | Files results on the order; inbox, sign-off and notifications (Results inbox and review PRD) | Produces results, flags, critical values and corrections
+Reconciliation | Overdue specimens and orders, unsolicited and rejected (E) | Lab-side pending lists
+Workload | Collection and turnaround reports (F) | Lab workload (SoftWorkload)
+END
+# Users
+TABLE 2400,7232
+User | Does in this PRD
+Ordering provider (physician, nurse practitioner, midwife) | Orders tests, uses order sets and suggestions, sets priority and collection
+Community health nurse | Orders tests under medical directives; collects specimens in the community
+Collector (lab assistant, nurse) | Works the collection list, prints labels, records collection
+Home care nurse | Collects specimens at the patient's home for orders assigned to home care
+Clinic clerk | Builds and dispatches transport batches
+Lab supervisor | Runs reconciliation and turnaround reports for their labs
+Integration administrator | Maps the catalogue, performing labs and collection sites; monitors orders not sent
+END
+The demo build has a role switcher instead of real login.
+# Roles and permissions
+## Permissions
+TABLE 2400,7232
+Permission | Covers
+View | See lab orders, specimens, batches and results for patients in the user's clinic scope
+Order | Create, change and cancel lab orders (A)
+Collect | Use the collection list, print labels, record collection (B)
+Transport | Create and dispatch transport batches (C1)
+Reconcile | Use the reconciliation lists and act on them (E)
+Configure | Order sets, suggestion rules, collection site to performing lab mapping, turnaround times (Config)
+END
+## How would roles be set up (who can do what)
+TABLE 2032,1200,1200,1200,1200,1200,1600
+Role | View | Order | Collect | Transport | Reconcile | Configure
+Ordering provider | Yes | Yes | Yes | - | - | -
+Community health nurse | Yes | Directives only | Yes | Yes | - | -
+Collector | Yes | - | Yes | Yes | - | -
+Home care nurse | Yes | - | Home only | - | - | -
+Clinic clerk | Yes | - | - | Yes | - | -
+Lab supervisor | Yes | - | - | - | Yes | -
+Integration administrator | - | - | - | - | Yes | Yes
+END
+## Rules
+TABLE 1000,8632
+ID | Rule
+R.1 | A permission not marked Yes is not allowed, and its buttons are hidden. If it is called anyway, return "You do not have permission to <action>." and write an audit entry.
+R.2 | A community health nurse can order only the tests listed in their medical directives (Config). Other tests are not offered.
+R.3 | Nothing is hard-deleted. Cancelled orders and rejected specimens stay on the record with their reason.
+R.4 | Demo build: the role switcher sets the current role. Rules R.1 to R.3 apply to the selected role.
+END
+# Data
+## Lab order
+TABLE 2400,1700,800,4732
+Field | Type | Req. | Rule
+requisitionId | string | auto | Created by Tiger. Unique, never reused. Shared with SoftLab
+patientId, orderingProvider, orderingLocation | refs | Yes | orderingLocation is the POS the provider is working in
+copyTo | provider or team [] | No | Used by the Results inbox and review PRD
+priority | enum | Yes | Routine \| Urgent \| STAT. Default Routine
+collectionMode | enum | Yes | Collect here \| Collect at lab \| Home collection \| Future date
+collectionSite | POS | Yes | Where the specimen will be collected. Default orderingLocation; for Collect at lab, chosen from lab POS nodes
+performingLab | POS | auto | From the collection site mapping (Config); SoftLab may change it on receipt
+clinicalInfo | text | Cond. | Required for tests marked "needs clinical information" in the catalogue
+tests | {testCode, name, status}[] | Yes | testCode from the SoftLab catalogue
+recurrence | {every, unit, until, count} | No | A4
+status | enum | auto | Ordered \| Sent \| Collected \| In transit \| Received \| Referred \| Partial \| Final \| Cancelled
+END
+## Other records
+TABLE 2000,4300,3332
+Record | Fields | Rule
+specimen | specimenId, requisitionId, container, collectedBy, collectedAt, collectionSite, status (Awaiting collection \| Collected \| In transit \| Received \| Referred \| Rejected), currentLocation, batchId, referredTo, rejectReason | One per container. specimenId is the label barcode
+transportBatch | batchId, from (POS), to (lab POS), carrier (Road \| Air \| Courier \| Hand), departedAt, expectedBy, receivedAt, specimens[] | C1
+labResult | resultId, requisitionId, testCode, status (Preliminary \| Final \| Corrected \| Cancelled), analytes[] {name, value, unit, referenceRange, abnormalFlag}, critical, performingLab, comments, reportPdf | From SoftLab. Read by the Results inbox and review PRD
+unsolicitedResult | resultId, patient details as sent, orderingProvider as sent, matchStatus | Results with no Tiger order (E1.3)
+auditEntry | userId, time, patientId, action, details | Written for: order created, changed, sent, cancelled; label printed; specimen collected; batch dispatched; result filed; reconciliation action
+END
+## Config
+TABLE 2600,1800,5232
+Key | Default | Rule
+catalogue | From SoftLab | Test code, name, specimen and container, collection instructions, needs clinical information, sensitive, referral lab, expected turnaround. Synced from SoftLab (Integration PRD); local display names allowed
+orderSets | Seed (I) | Named groups of tests, for example "Dialysis monitoring"
+suggestionRules | Seed (I) | When test X is ordered with indication Y (and optional age range), suggest tests Z (A3)
+collectionSiteMapping | Seed (I) | Per POS: the lab POS that performs its tests, and the usual carrier
+transportAlertHours | 48 | A specimen in transit longer than this is overdue (E1.1). Per POS, because fly-in communities need longer
+turnaroundHours | From catalogue | Expected hours from collection to Final, per test and priority (E1.2)
+duplicateWindowHours | 24 | Same test ordered again within this window shows a warning (A2.5)
+directives | Seed (I) | Tests a community health nurse may order (R.2)
+END
+# A. Order entry
+## A1. Catalogue and order sets
+TABLE 1000,8632
+ID | Rule
+A1.1 | "New lab order" on the patient record opens the order form in one click. Search finds tests by name, synonym or code from the SoftLab catalogue.
+A1.2 | Order sets add all their tests at once; each test can then be removed. Favourites list the provider's 10 most-ordered tests.
+A1.3 | Each test shows its specimen and container (for example "CBC: EDTA, lavender") and any collection instructions.
+END
+## A2. Order details
+TABLE 1000,8632
+ID | Rule
+A2.1 | Priority is Routine by default; Urgent and STAT can be chosen. STAT orders are marked STAT on every list.
+A2.2 | Collection mode: Collect here (default), Collect at lab (choose the lab POS), Home collection (choose the home care team), or Future date (choose the date).
+A2.3 | Copy to: add providers or care teams who should receive the results (Results inbox and review PRD E1).
+A2.4 | Tests marked "needs clinical information" require it before "Sign order" is enabled.
+A2.5 | Ordering a test already ordered for the patient within duplicateWindowHours and not yet resulted warns "CBC was ordered at <time> by <provider>. Order again?". Ordering anyway is allowed and logged.
+A2.6 | "Notify me when collected" can be ticked per order (Results inbox and review PRD B1.2).
+END
+## A3. Suggestions at ordering
+TABLE 1000,8632
+ID | Rule
+A3.1 | When a test and indication match a suggestion rule, a panel shows "Consider also: <tests>" with the rule's reason, for example "Bruising or petechiae in a child: consider LDH, ALP, phosphate".
+A3.2 | "Add" adds the suggested tests; "Dismiss" hides the panel for this order. Both are logged, so rule use can be reported.
+A3.3 | Suggestions are fixed rules set by the Integration administrator (Config), not AI.
+END
+## A4. Recurring orders
+TABLE 1000,8632
+ID | Rule
+A4.1 | An order can repeat every N days or weeks, or at every visit of an appointment type (for example every dialysis session), until a date or for a count.
+A4.2 | Each occurrence is created as its own order on its due date (or when the visit is checked in) and appears on that day's collection list.
+A4.3 | Stopping a recurring order cancels future occurrences only. Occurrences already collected are not changed.
+END
+## A5. Sending to SoftLab
+TABLE 1000,8632
+ID | Rule
+A5.1 | "Sign order" sends the order to SoftLab through the integration component. Status Ordered until SoftLab acknowledges it, then Sent.
+A5.2 | An order not acknowledged within 10 minutes shows "Not yet received by the lab" on the order and on the Integration administrator's list (E1.4). Re-sending is the integration component's job (Integration PRD).
+A5.3 | Changing or cancelling an order before collection sends the change to SoftLab. After collection, cancelling asks for a reason and SoftLab decides whether testing stops.
+END
+# B. Collection
+TABLE 1000,8632
+ID | Rule
+B1.1 | The collection list shows, for the user's POS: orders awaiting collection today, STAT first, then by time ordered. Columns: patient, DOB, tests, containers, priority, ordering provider.
+B1.2 | Opening a patient from the list, or scanning their health card (Patient registration PRD), shows their awaiting orders.
+B1.3 | "Print labels" prints one label per container: specimenId barcode, legal name, DOB, lifetime ID, test, container and collection date. Label reprints are logged.
+B1.4 | "Collected" records collected by (default the current user), collected at (default now, not in the future) and collection site, and sets the specimen status Collected. The ordering provider is notified if they asked (A2.6).
+B1.5 | Partial collection: containers not collected stay Awaiting collection, with a reason (Patient refused, Unable to collect, Patient left).
+B1.6 | Home collection orders appear on the home care team's collection list. When collected, the home care team is added as a copy recipient (Results inbox and review PRD E1.2).
+END
+# C. Transport and referral
+## C1. Transport batches
+TABLE 1000,8632
+ID | Rule
+C1.1 | "New transport batch" at a POS lists all Collected specimens not yet in a batch. Scanning or ticking adds them. The destination defaults to the performing lab from the mapping.
+C1.2 | "Dispatch" records carrier, departure time and expected arrival (now + transportAlertHours unless changed), sets each specimen In transit, and prints a manifest: batch ID, from, to, carrier, and each specimen ID with patient initials and tests. The manifest never shows full names.
+C1.3 | A batch can be dispatched only if all its specimens are Collected and for the same destination.
+END
+## C2. Receipt at the lab
+TABLE 1000,8632
+ID | Rule
+C2.1 | When SoftLab accessions a specimen, it reports Received. Tiger sets the specimen Received with the time, and the batch Received when all its specimens are.
+C2.2 | A specimen SoftLab rejects (for example haemolysed, unlabelled, too old) is set Rejected with the reason. The ordering provider and the collecting POS are notified, and the order shows "Recollect" (E1.5).
+END
+## C3. Referral to external labs
+TABLE 1000,8632
+ID | Rule
+C3.1 | When SoftLab refers a test to an external lab (for example Alberta Health Services), Tiger shows the test as Referred, with the external lab and the date sent.
+C3.2 | The expected turnaround for referred tests comes from the catalogue (default 14 days). Overdue referred tests appear in reconciliation (E1.2).
+C3.3 | Results from the external lab come back through SoftLab and are filed on the original order, showing the external lab as performing lab.
+END
+# D. Results
+TABLE 1000,8632
+ID | Rule
+D1.1 | Results from SoftLab are filed on the order and test by requisition ID. The order status becomes Partial while some tests are outstanding, and Final when all are Final.
+D1.2 | Preliminary, Final and Corrected results update the same test; the history of versions is kept.
+D1.3 | Results show on the patient record's Results with flags, units and reference ranges, and go to the results inbox (Results inbox and review PRD).
+D1.4 | Text reports (microbiology, pathology) are shown as formatted text, with the PDF when SoftLab sends one.
+D1.5 | A result for a cancelled order is still filed and shown, marked "Order was cancelled".
+END
+# E. Reconciliation
+TABLE 1000,8632
+ID | Rule
+E1.1 | Overdue in transit: specimens In transit longer than transportAlertHours, by batch and destination. Actions: Mark received by hand (with a note), Mark lost (asks for recollection).
+E1.2 | Overdue results: tests with no Final result after turnaroundHours from collection. Columns: patient, test, collected, performing lab, status, hours overdue.
+E1.3 | Unsolicited results: results from SoftLab with no Tiger order (for example ordered in Alberta). Matched to the patient by lifetime ID, or name and DOB; if not matched, they wait in the unmatched results queue (Clinic testing PRD B2). They go to the inbox of the provider named, or the clinic lead (Results inbox and review PRD H1).
+E1.4 | Not sent: orders not acknowledged by SoftLab (A5.2), for the Integration administrator.
+E1.5 | Recollect: orders with a rejected or lost specimen and no new collection, for the collecting POS.
+E1.6 | Each list is limited to the user's clinic scope and can be filtered by POS, Business Unit, lab and date.
+END
+# F. Workload and reports
+TABLE 1000,8632
+ID | Rule
+F1.1 | Collection workload: specimens collected by collector, POS and day, and home collections by team.
+F1.2 | Turnaround: median and 90th percentile time from order to collection, collection to receipt, and receipt to Final, by test, performing lab, POS and Business Unit.
+F1.3 | Referral volumes: tests referred out by external lab and month, with turnaround.
+F1.4 | Users build their own lists and reports from orders, specimens and results, the same way as in the Clinic testing PRD (E2.1). Exports are logged.
+END
+# G. Privacy
+TABLE 1000,8632
+ID | Rule
+G1.1 | Users see lab orders and results only for patients in their clinic scope, except orders they placed (Results inbox and review PRD G1.1).
+G1.2 | Sensitive tests (catalogue flag) follow the sensitive-result rules in the Results inbox and review PRD.
+G1.3 | Labels show only the fields in B1.3; transport manifests show only initials (C1.2).
+G1.4 | No patient names, identifiers or results in URLs, browser titles, error messages or analytics.
+END
+# H. Edge cases
+TABLE 900,3400,5332
+ID | Case | Expected behaviour
+H1 | Order signed while SoftLab is unreachable | Saved as Ordered with "Not yet received by the lab"; collection can still go ahead with Tiger labels
+H2 | Specimen collected but the batch is delayed by weather | Stays In transit; appears overdue after transportAlertHours; no automatic recollection
+H3 | SoftLab changes the performing lab on receipt | Tiger shows the new performing lab; turnaround uses the new lab's times
+H4 | Result arrives before Tiger has recorded collection | Filed; collection time taken from SoftLab; specimen set Received
+H5 | Patient merged after ordering | Order and results follow the kept record (Patient registration PRD)
+H6 | Recurring order due on a day the patient has no dialysis visit | Not created that day; created at the next visit
+H7 | Test removed from the SoftLab catalogue | Existing orders keep it; it is no longer offered for new orders
+END
+# I. Seed data
+Fictional people. Clinics and jurisdictions follow the Clinic testing PRD seed. demoToday is 25 November 2026. Lab assignments are demo values to confirm with NWT.
+## Labs and collection site mapping
+TABLE 2600,2600,4432
+Collection POS | Performing lab (POS) | Carrier / transportAlertHours
+Inuvik (INU) | Inuvik lab | Hand / 4
+Tuktoyaktuk (TUK) | Inuvik lab | Air / 48
+Norman Wells (NWL) | Stanton lab, Yellowknife | Air / 48
+Tulita (TUL) | Stanton lab, Yellowknife | Air / 72
+END
+External lab: Alberta Health Services lab (referral only, through SoftLab).
+## Catalogue, order sets and rules
+TABLE 2600,2600,4432
+Test | Specimen / container | Notes
+CBC | Blood, EDTA lavender | Turnaround 6 h STAT, 24 h Routine
+Electrolytes, Creatinine and eGFR, Phosphate, LDH, ALP, Liver function tests | Blood, lithium heparin green | Turnaround 6 h STAT, 24 h Routine
+BhCG quantitative | Blood, gold SST | Sensitive
+Urine culture | Urine, sterile container | Turnaround 72 h. Needs clinical information
+Newborn metabolic screen | Blood spot card | Referred to Alberta Health Services; turnaround 14 days
+END
+Order sets: "Anaemia and bruising work-up" (CBC, electrolytes, liver function tests); "Dialysis monitoring" (CBC, electrolytes, creatinine and eGFR, phosphate).
+Suggestion rule: CBC with indication "Bruising or petechiae", age under 18: consider LDH, ALP, phosphate.
+Directives: community health nurses may order BhCG quantitative, urine culture and CBC.
+## Patients and users
+TABLE 2400,2400,4832
+Patient | Home clinic | Story
+Sage Morin, 4 y, F | INU | STAT bloods for bruising and fatigue
+Kim Morin, 31 y, F | TUK | BhCG ordered by the community health nurse, collected at the Inuvik lab
+Baby of Ashford, 2 days, F | INU | Newborn metabolic screen referred to Alberta
+Pat Lafferty, 72 y, X | NWL | Home collection, then recurring dialysis monitoring
+END
+Users: Dr. Alex Rivera (locum physician, INU), Jo Bennett (community health nurse, TUK), Lena Hart (home care nurse, NWL), David Kaye (nurse practitioner, NWL), Inuvik collector, Inuvik clinic clerk, Lab supervisor (Beaufort-Delta).
+# J. Demo script and acceptance tests
+Run in order on a fresh seed. SoftLab (SIM) is the simulated lab screen (AS.3).
+TABLE 500,3300,4632,1200
+# | Do | Expect | Rules
+1 | As Dr. Rivera, open Sage Morin, New lab order, add order set "Anaemia and bruising work-up", indication "Bruising or petechiae", priority STAT | Three tests added with their containers. Panel: "Consider also: LDH, ALP, phosphate" with the reason | A1.1, A1.2, A1.3, A2.1, A3.1
+2 | Click Add, tick "Notify me when collected", Sign order | Six tests on one requisition; status Ordered, then Sent when SoftLab (SIM) acknowledges; suggestion use logged | A3.2, A5.1, A2.6
+3 | As Inuvik collector, open the collection list | Sage's order first (STAT), with lavender and green containers | B1.1
+4 | Scan Sage's health card, print labels, click Collected | Two labels with specimen IDs; specimens Collected; Dr. Rivera gets a Collected notice | B1.2, B1.3, B1.4
+5 | In SoftLab (SIM) receive Sage's specimens and send results | Specimens Received; order Partial, then Final; results on Sage's record with flags | C2.1, D1.1, D1.3
+6 | As Jo Bennett at TUK, order BhCG quantitative for Kim Morin, collection mode Collect at lab: Inuvik lab | Allowed by directive; collection site Inuvik lab; order appears on the Inuvik collection list, not TUK's | R.2, A2.2
+7 | As Jo Bennett, try to order LDH for Kim | LDH is not offered (not in directives) | R.2
+8 | As Inuvik collector, collect Baby of Ashford's newborn metabolic screen | Card label printed; Collected | B1.3, B1.4
+9 | As Inuvik clinic clerk, create a New transport batch, add the metabolic screen and dispatch by Hand | Destination defaults to Inuvik lab. Manifest shows initials only; specimen In transit | C1.1, C1.2, G1.3
+10 | In SoftLab (SIM) receive it, then Refer to Alberta Health Services | Test shows Referred, Alberta Health Services, date sent; expected in 14 days | C2.1, C3.1, C3.2
+11 | Advance the demo clock 15 days and open Overdue results as Lab supervisor | Metabolic screen listed as overdue referred test | E1.2, C3.2
+12 | In SoftLab (SIM) send the metabolic screen result from Alberta Health Services | Filed on the original order; performing lab Alberta Health Services | C3.3, D1.1
+13 | As David Kaye, order "Dialysis monitoring" for Pat Lafferty, Home collection by Norman Wells home care | Order on Lena Hart's home collection list | A2.2, B1.6
+14 | As Lena Hart, record collection at home | Collected by Lena Hart; home care team added as copy recipient | B1.4, B1.6
+15 | Make the order recurring: every dialysis visit until 31 Mar 2027 | Next occurrence created when Pat's next dialysis visit is checked in, on that day's collection list | A4.1, A4.2
+16 | Dispatch Pat's specimens from NWL by Air, then advance the clock 49 hours without receiving | Batch listed under Overdue in transit | C1.2, E1.1
+17 | In SoftLab (SIM) reject one specimen as "Haemolysed" | Specimen Rejected with reason; David Kaye and NWL notified; order shows Recollect and appears on the Recollect list | C2.2, E1.5
+18 | In SoftLab (SIM) send a result for a patient with no Tiger order, ordered by an Alberta physician | Listed under Unsolicited results; filed on the patient matched by lifetime ID | E1.3
+19 | Order CBC again for Sage Morin within 24 hours | Warning names the earlier order and provider; ordering anyway is logged | A2.5
+20 | As Lab supervisor, open the Turnaround report | Order to collection, collection to receipt and receipt to Final by test, lab and Business Unit | F1.2
+21 | Stop SoftLab (SIM), sign an order, wait 10 minutes | Order shows "Not yet received by the lab" and appears on the Not sent list | A5.2, E1.4, H1
+END

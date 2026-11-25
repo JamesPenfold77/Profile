@@ -1,0 +1,432 @@
+TITLE: Clinic testing: test orders, results, QC and result delivery
+SUB: Product Requirements Document  |  Version 1.1  |  25 November 2026  |  Draft for review
+# Goal
+A clinic operator who is not a laboratory specialist orders a test, gets the result filed against the right patient, and sees it in Tiger straight away, with positive results and QC/EQA results sent on to the jurisdiction and EQA provider without re-keying anything. Every result, from a testing device or a rapid test read by eye, patient or quality control, follows one path: received, matched, sorted, routed, audited and reported.
+Targets: create a test order in 3 clicks or fewer (not counting list choices), match an unmatched result in 4 clicks or fewer, and save a rapid test result in 4 steps.
+> How to use this PRD: build every rule in sections A to E, Roles and permissions (R), the Organisation Structure rules (OS) and Privacy and security (F), load the seed data in section H, then run the demo script in section I. Every rule has a unique ID; tests and cross-references use these IDs.
+# Scope
+TABLE 4816,4816
+In scope | Out of scope
+A: test orders with dependent fields and a QR label, and bulk orders from a patient list ;; B: device results in, automatic matching, the unmatched results queue, and rapid test (lateral flow) entry ;; C: QC and EQA orders, one QC patient per clinic, and QC status ;; D: automatic delivery of results to jurisdictions and the EQA provider, delivery status and resend ;; E: dashboard and user-built reports ;; Audit log for the actions in this PRD | Any AI or machine-learning feature (matching, suggestions, summaries, auto-fill) ;; Real testing device connectivity: the demo uses a simulated import (B1.6) ;; Real outbound endpoints: the demo delivers to folders (D2.5) ;; Patient registration and identifiers (Patient registration PRD); this PRD only reads them ;; Creating orders by scanning a paper request form (later release) ;; Sending results to clinics: every clinic works in Tiger, so results are already available to it (AS.3) ;; Lab tests ordered from and resulted by the SoftLab LIS (Lab orders and results PRD, AS.4) ;; Results inbox, sign-off, critical results and release to the patient portal (Results inbox and review PRD) ;; Message formats and the integration component (Integration PRD) ;; Billing and claiming for tests
+END
+# Users
+TABLE 2400,7232
+User | Does in this PRD
+Clinic operator | Creates test orders and QC/EQA orders, enters rapid test results, matches unmatched results
+Clinic lead | Everything a clinic operator does, plus cancels orders, corrects or unmatches results and resends deliveries for their clinics
+Program manager | Reviews testing volumes and QC/EQA status across all clinics; builds reports
+Integration administrator | Maintains the routing table, field lists and QC rules; monitors and resends deliveries
+Privacy officer | Reviews the access log and access reports
+END
+The demo build has a role switcher ("Clinic operator (SIM)") instead of real login. Clinic access (F1.2) still applies to the selected role: the demo Clinic operator and Clinic lead are assigned to the Beaufort-Delta Business Unit, so they see Inuvik (INU) and Tuktoyaktuk (TUK) only.
+# Roles and permissions
+Five permissions on testing data: View, Create, Edit, Delete and Configure. Permissions are checked on the server, not only by hiding buttons. A user with more than one role gets the permissions of all their roles.
+## Permissions
+TABLE 2400,7232
+Permission | Covers
+View | See orders, results, the unmatched queue, QC/EQA status and the dashboard for the clinics in the user's scope (F1.2)
+Create | Create test orders, bulk orders and QC/EQA orders; enter rapid test results (A1, A3, B3, C1)
+Edit | Match an unmatched result and create its order (B2.3); correct a result with a reason; resend a delivery (D2.2)
+Delete | Cancel an order or mark a result entered-in-error; unmatch a result (B2.6). Nothing is ever hard-deleted
+Configure | Field lists and dependencies, lots, routing table, QC rules, clinic set-up (Config)
+END
+## How would roles be set up (who can do what)
+Yes = allowed. - = not allowed and not shown (R.1).
+TABLE 2632,1400,1400,1400,1400,1400
+Role | View | Create | Edit | Delete | Configure
+Clinic operator | Yes | Yes | Match only | - | -
+Clinic lead | Yes | Yes | Yes | Yes | -
+Program manager | Yes (all clinics, no patient names) | - | - | - | -
+Integration administrator | Deliveries only | - | Resend only | - | Yes
+Privacy officer | Access log only | - | - | - | -
+END
+## Rules
+TABLE 1000,8632
+ID | Rule
+R.1 | A permission not marked Yes is not allowed, and its buttons are hidden. ;; If it is called anyway (for example through the API), return "You do not have permission to <action>." and write an audit entry.
+R.2 | Delete never removes data. A cancelled order or entered-in-error result is hidden from working lists, keeps its IDs (never reused) and stays readable in the record history and by the Privacy officer.
+R.3 | The Program manager sees counts and clinic status, never patient names or identifiers, unless also given a clinic role.
+R.4 | Demo build: the role switcher ("Clinic operator (SIM)") sets the current role. Rules R.1 to R.3 apply to the selected role.
+END
+# Data
+## Clinics, jurisdictions and the Organisation Structure
+Clinics and jurisdictions are not separate lists: both are nodes in the Organisation Structure. Each clinic is a Place of Service (POS). Each jurisdiction is a region that contains several clinics, and is a Business Unit (Division) above those POS nodes.
+This PRD is written on the assumptions below. If any of them does not hold for a deployment, the routing rules in section D must be reviewed.
+TABLE 1000,8632
+ID | Assumption
+AS.1 | Every clinic in this project is a Place of Service (POS) in the Tiger Organisation Structure.
+AS.2 | Every jurisdiction in this project is a Business Unit (Division) in the Tiger Organisation Structure, with its clinics as POS nodes below it.
+AS.3 | Every clinic uses Tiger as its EMR. A result filed in Tiger is already available to the clinic, so results are never sent to a clinic. Only external organisations, the jurisdictions and the EQA provider, receive results as messages (D1).
+AS.4 | Lab tests other than point-of-care tests are ordered from Tiger and performed and resulted in the SCC SoftLab LIS, through the SoftLab integration component (Integration PRD). They are covered by the Lab orders and results PRD. This PRD covers only tests done in the clinic, where Tiger is the system of record.
+AS.5 | Device results reach Tiger through the same integration component. Its message formats, acknowledgements and retries are specified in the Integration PRD.
+END
+TABLE 1700,2300,2700,2932
+Level | Organisation Structure node | Represents | Used for
+Program | Organisation (top node) | The whole testing network | Program manager scope (E1.4); program dashboard and reports; program-wide config (qcIntervalDays, eqaIntervalDays, EQA provider destination)
+Jurisdiction | Business Unit (Division) | A region with its own public health authority, containing several clinics | Jurisdiction routing destination for positive results (D1.1); grouping on the dashboard (E1.3) and in reports (E2.1); user access to all clinics in the region (OS.3)
+Clinic | Place of Service (POS), under one Business Unit | One clinic site, with a clinic code (for example INU for Inuvik) | Patient home clinic; clinic access (F1.2); sample ID prefix (A2.3); one QC patient (C1.1); where results are available to clinic staff (D1.2); QC status (C3.1)
+END
+TABLE 1000,8632
+ID | Rule
+OS.1 | Every clinic POS sits under exactly one jurisdiction Business Unit. A Business Unit holds one or more clinic POS nodes.
+OS.2 | A patient's home clinic is a clinic POS. The patient's jurisdiction is the Business Unit above that POS; it is never stored separately on the patient.
+OS.3 | A user is assigned to one or more POS or Business Unit nodes. Assignment to a Business Unit gives access to every clinic POS under it, including clinics added later (F1.2).
+OS.4 | Adding a clinic means adding a POS under its jurisdiction Business Unit and creating its QC patient (C1.1). No routing set-up is needed for the clinic: its jurisdiction destination comes from the Business Unit and the EQA provider destination is program-wide (D1.4).
+OS.5 | Moving a clinic POS to another Business Unit changes its jurisdiction for results filed after the move. Results already delivered are not re-sent. The move writes an audit entry.
+OS.6 | Demo build: NWT Health System > Beaufort-Delta (Business Unit: Inuvik INU, Tuktoyaktuk TUK) and Sahtu (Business Unit: Norman Wells NWL, Tulita TUL). See section H.
+END
+## Example: NWT Organisation Structure
+An example of how a territory-wide deployment maps onto the Organisation Structure, using the Northwest Territories health system: each health region is a Business Unit (jurisdiction) and each community it serves is a POS (clinic). Every community belongs to exactly one region (OS.1).
+Organisation (program): NWT Health System. Source: EV7124 NWT communities, regions and facilities list (33 communities, 7 health regions).
+TABLE 2200,6232,1200
+Business Unit (health region) | POS (communities) | POS count
+Yellowknife | Dettah, Fort Resolution, Yellowknife, Łutselk'e | 4
+Beaufort-Delta | Aklavik, Fort McPherson, Inuvik, Paulatuk, Sachs Harbour, Tsiigehtchic, Tuktoyaktuk, Ulukhaktok | 8
+Hay River | Hay River | 1
+Dehcho | Enterprise, Fort Liard, Fort Providence, Fort Simpson, Jean Marie River, Kakisa, Kátł'odeeche (Hay River Reserve), Nahanni Butte, Sambaa K'e, Wrigley | 10
+Tłı̨chǫ | Behchokǫ̀, Gamèti, Wekweètì, Whatì | 4
+Sahtu | Colville Lake, Délın̨ę, Fort Good Hope, Norman Wells, Tulita | 5
+Fort Smith | Fort Smith | 1
+Total: 7 Business Units | | 33
+END
+## Patient fields used (read only)
+These fields belong to the Patient registration PRD. This PRD reads them and never changes them.
+TABLE 2400,1700,800,4732
+Field | Type | Req. | Rule
+identifiers | {type, value, isDeviceId}[] | Yes | type: Clinic record number \| National health ID \| Jurisdiction ID \| Research ID \| Device ID. ;; A patient can hold several identifiers. ;; Exactly one is marked isDeviceId: the identifier typed or scanned at the testing device and used for matching (B1.2)
+legalFirstName, legalLastName, dateOfBirth, sex | string, string, date, enum | Yes | Used for matching (B1.2) and on the QR label (A2.1)
+homeClinic | POS | Yes | A clinic POS (OS.2). Drives clinic access (F1.2), routing (D1) and reporting (E1). The patient's jurisdiction is the Business Unit above it
+usualClinician | provider | No | Default requesting clinician on orders
+END
+## Test order fields
+TABLE 2400,1700,800,4732
+Field | Type | Req. | Rule
+orderId | string | auto | Created by the system. Unique, never reused
+sampleId | string | auto | <clinic code>-<yymmdd>-<4-digit sequence>, for example INU-261124-0001. Unique, never reused (A2.3)
+patientId, clinic, encounter | refs | Yes | Set from the patient record the order is created from
+testType | list | Yes | Top-level field. Values from the field lists config
+assay | list | Yes | Filtered by testType
+testReason | list | Yes | Filtered by testType
+sampleType | list | Yes | Filtered by assay
+sampleSite | list | Cond. | Filtered by sampleType. Required only when the sample type has sites
+lotNumber | list | Cond. | Active lots for the assay. Required only when the assay uses lots (assays config). Expired lots are blocked (G1.4)
+researchId | string | No | Free text, up to 30 characters
+priority | enum | Yes | Routine \| STAT. Default Routine (A1.7)
+collectedBy, collectedAt | provider, datetime | Yes | Who took the sample and when. Default the current user and now; editable, because the person who collects may not be the person who orders (A1.8)
+requestingClinician | provider | Yes | Defaults to the patient's usual clinician, then to the current user
+source | enum | auto | Form \| Result (created from a result, B2.3) \| Bulk (A3)
+status | enum | auto | Ordered \| Resulted \| Cancelled
+END
+## Other records
+TABLE 2000,4300,3332
+Record | Fields | Rule
+result | resultId, messageId, sampleId, orderId, patientId, clinic, assay, analytes[] {code, name, value, unit, referenceRange, abnormalFlag}, overall, source (Device \| Manual), kind (Patient \| QC \| EQA), matchStatus (Auto \| Manual \| Unmatched), unmatchedReason, requestingClinicianAsSent, clinicianKnown, lotNumber, testedBy, performedAt, receivedAt | Qualitative analyte value: Detected \| Not detected \| Invalid. ;; Numeric analyte value: a number with its unit and reference range; abnormalFlag H (above range), L (below range) or blank. ;; overall (qualitative): Positive if any analyte is Detected, Invalid if any is Invalid and none Detected, otherwise Negative ;; Stored once per messageId (G2.1)
+qcOrder | qcOrderId, qcPatientId, qcSampleId, orderType (QC \| EQA), testType, assay, qcLevel or eqaSampleCode, lotNumber, orderedBy, orderedAt | Created by C1.2
+delivery | resultId, destination, destinationType (Jurisdiction \| EQA provider), status (Queued \| Delivered \| Failed), attempts, lastAttemptAt, error, isResend, isCorrection | Created by D1. One row per result and destination
+auditEntry | userId, role, time, patientId, action, details | Written for: order created, cancelled or label reprinted; result received, matched, unmatched, corrected or entered-in-error; rapid result saved; delivery sent, failed or resent; config changed
+END
+## Field dependencies
+Each field only offers values that are valid for the field above it. Patient orders and QC orders share some fields but not all.
+TABLE 2400,2400,2416,2416
+Field | Parent field | Patient order | QC order
+Patient ID / QC patient ID | None | Yes, in QR | Yes, in QR
+Sample ID / QC sample ID | None | Yes, in QR | Yes, in QR
+First name, last name | None | Yes, in QR | No
+Test type | None (top level) | Yes | Yes
+Assay | Test type | Yes | Yes
+Test reason | Test type | Yes | No
+Sample type | Assay | Yes | No
+Sample site | Sample type | Yes | No
+Lot number | Assay | Yes | Yes, in QR
+QC level / EQA sample code | Assay | No | Yes
+Research ID | None | Yes | No
+END
+## Config
+TABLE 2600,1800,5232
+Key | Default | Rule
+fieldLists | Seed lists (H) | Values and parent links for every field in Field dependencies. Set by the Integration administrator. Changes apply to new orders only
+lots | Seed lots (H) | Lot number, assay, expiry date, active flag
+routingTable | Seed routes (H) | Per jurisdiction Business Unit: jurisdiction destination. Program-wide: EQA provider destination. No clinic destinations (AS.3)
+qcIntervalDays | 30 | QC is due this many days after the last QC result. Per program
+eqaIntervalDays | 182 | EQA is due this many days after the last EQA result. Per program
+qcAmberDays | 7 | Status turns amber this many days before QC or EQA is due
+deliveryRetries, retryMinutes | 3, 5 | Automatic retries before a delivery is Failed. Demo build: retryMinutes is 5 seconds
+assays | Seed list (H) | Per assay: test type, resultType (Qualitative \| Numeric), unit, reference range and plausible range (Numeric), usesLots, notifiable (D1.1), sensitive (F1.10)
+rapidTests | Seed list (H) | Rapid tests offered per clinic in B3, each mapped to an assay
+END
+# A. Test orders
+## A1. Order from the patient record
+Used at clinics where the order is created before the test and its QR label is scanned into the device (order-first workflow).
+TABLE 1000,8632
+ID | Rule
+A1.1 | "New test order" on the patient record opens the order form in a new encounter in one click. ;; Patient, clinic and requesting clinician are filled in.
+A1.2 | Test type limits Assay and Test reason. Assay limits Sample type and Lot number. Sample type limits Sample site. ;; Each list shows only the values valid for its parent (Field dependencies). A child list is disabled until its parent has a value.
+A1.3 | Changing a parent value clears every child value that is no longer valid, and shows "Cleared: <field names>" under the changed field.
+A1.4 | Required: Test type, Assay, Test reason, Sample type, Lot number when the assay uses lots, and Sample site when the sample type has sites. ;; "Create order" is disabled until all required fields are valid. Show the error under a field when it loses focus.
+A1.5 | On create: generate the order ID and sample ID, set status Ordered, add the order to the encounter and print the QR label (A2). ;; Show "Order created: <sample ID>" with "Reprint label".
+A1.6 | The whole form can be completed with the keyboard (Tab, arrow keys, Enter). Opening and creating an order takes 2 clicks plus the list choices.
+A1.7 | Priority is Routine by default and can be set to STAT. STAT orders and their results are marked STAT everywhere they are listed.
+A1.8 | Collected by and collected at default to the current user and now, and can be changed to the person who took the sample (for example a home care nurse).
+END
+## A2. QR label
+TABLE 1000,8632
+ID | Rule
+A2.1 | The QR code holds <device patient ID>\|<sample ID>\|<legal first name>\|<legal last name>, for example TG100101\|INU-261124-0001\|Riley\|Ashford. ;; The device patient ID is the identifier marked isDeviceId.
+A2.2 | Printed text on the label: legal name, DOB, sample ID, assay and order date. The label never shows a result.
+A2.3 | Sample IDs are unique across the program and never reused, even after an order is cancelled.
+A2.4 | "Reprint label" is available on any order with status Ordered. Each reprint writes an audit entry.
+END
+## A3. Bulk orders from a patient list
+Used for screening campaigns where the patients are known in advance.
+TABLE 1000,8632
+ID | Rule
+A3.1 | "Import patient list" accepts a CSV file with device patient ID, legal first name, legal last name, DOB, sex and home clinic. ;; Each row is shown with its status: Existing (one patient matched), New (no match) or Review (more than one match or a data error).
+A3.2 | The user chooses one Test type, Assay, Test reason, Sample type, Sample site and Lot number for the batch, ticks the rows, and clicks "Create orders". ;; One order (source Bulk) is created per ticked row and the labels print as one batch.
+A3.3 | New rows are registered through the Patient registration rules, including the duplicate check. Rows that fail the check are held as Review and get no order.
+A3.4 | Summary: "<N> orders created, <N> new patients registered, <N> rows held for review".
+END
+# B. Results in
+## B1. Receiving and matching results
+TABLE 1000,8632
+ID | Rule
+B1.1 | Results arrive through the integration component (AS.5) as HL7 v2 result messages. Each message is stored once, by message ID (G2.1).
+B1.2 | Matching runs in this order and stops at the first success: ;; 1. The sample ID matches an open order: file the result on that order and patient (matchStatus Auto). ;; 2. The device patient ID matches exactly one patient and that patient's last name and DOB agree: file the result and create an order (source Result). ;; 3. No device patient ID: legal first name, last name, DOB and sex match exactly one patient: file as in step 2. ;; Otherwise the result goes to the unmatched queue (B2) with reason No patient match or More than one match.
+B1.3 | QC sorting runs before patient matching. A result whose patient ID is a clinic QC patient ID, or whose sample ID starts with "QC-", is kind QC or EQA, is filed on that QC patient (C2) and is never matched to a person.
+B1.4 | The requesting clinician is matched to a provider by code. If no provider has that code, the result is still filed but flagged "Clinician not known" on the result and listed under the "Clinician not known" tab of the queue screen.
+B1.5 | A filed patient result sets its order to Resulted, shows on the patient record's Results, and is routed (D1).
+B1.6 | Demo build: "Import results (SIM)" reads a folder of fictional HL7 files (section H) and stands in for the interface engine and the testing devices.
+END
+## B2. Unmatched results queue
+Used at clinics where the patient ID is typed at the device and the result arrives before any order (result-first workflow), and for any result that could not be matched.
+TABLE 1000,8632
+ID | Rule
+B2.1 | The queue lists: received time, name and DOB as sent, device patient ID as sent, assay, overall result, clinic, priority and reason. Only results for clinics in the user's scope are shown. STAT first, then oldest first.
+B2.2 | Opening a result shows suggested patients: same device patient ID, or same DOB and a legal last name that starts with the same 3 letters (case, accents, apostrophes and hyphens ignored). ;; Each suggestion shows legal name, DOB, sex, home clinic and device patient ID. A "Search" box finds any other patient in scope.
+B2.3 | "Match and create order" files the result on the chosen patient and creates the order (source Result) in one click. ;; Assay, lot number, sample ID and performed time come from the result. The operator fills only what the device cannot supply: Test reason, Sample type and site, and Research ID.
+B2.4 | Matching from opening the result to saving takes 4 clicks or fewer plus the list choices. Each match writes an audit entry with the result, the patient and the user.
+B2.5 | If the patient is not registered, "Register new patient" opens the Patient registration form with name, DOB and sex carried in, then returns to the result to match it.
+B2.6 | A Clinic lead can unmatch a filed result with a reason (Wrong patient, Other with comment). The result returns to the queue and its earlier deliveries are marked for correction (D1.6).
+END
+## B3. Rapid test entry (lateral flow)
+Rapid tests are read by eye, so there is no device to send the result. The result is keyed in and then follows the same path as a device result.
+TABLE 1000,8632
+ID | Rule
+B3.1 | One window, four steps: 1. find the patient; 2. choose the rapid test (large buttons for the rapid tests configured for the clinic); 3. enter or pick the lot number (active lots for that test); 4. enter the result: large Positive, Negative and Invalid buttons for a qualitative test, or a number field showing the unit and reference range for a numeric test. Then "Save result". ;; Step 3 is skipped for tests that do not use lots.
+B3.2 | Tested by defaults to the current user. Performed at defaults to now and can be edited, but not to a future time.
+B3.3 | The saved result is source Manual and kind Patient, creates its order (source Result), and is stored, routed, reported and audited exactly like a device result (B1.5).
+B3.4 | Saving an Invalid result shows "Result is invalid. Repeat the test?" with "Repeat" (keeps the patient and test selected) and "Done".
+B3.5 | From opening the window to a saved result takes 6 clicks or fewer.
+B3.6 | A numeric value outside the reference range is saved with flag H or L and shown in bold with the flag. A value outside the plausible range for the test (assays config) asks "Check the value: <value> <unit>" before saving.
+END
+# C. QC and EQA
+## C1. QC patients and QC/EQA orders
+TABLE 1000,8632
+ID | Rule
+C1.1 | Each clinic has one fixed QC patient with record number QC-<clinic code>, for example QC-INU, created at clinic set-up. ;; A QC patient is not a person: it is left out of patient search, patient counts, the unmatched queue suggestions and reports.
+C1.2 | "QC/EQA order" opens the order form on the QC patient of the user's clinic in one click (users with more than one clinic choose the clinic first). ;; Fields: Order type (QC or EQA), Test type, Assay, QC level (QC) or EQA sample code (EQA), and Lot number.
+C1.3 | Creating the order prints a QR label holding <lot number>\|<QC patient ID>\|<QC sample ID>. ;; Result-first clinics use a pre-printed QR label per clinic and QC level, supplied at clinic set-up.
+C1.4 | The form shows the date of the last QC and EQA result and the next due date. A due date in the past is shown in red with "Overdue".
+END
+## C2. QC results
+TABLE 1000,8632
+ID | Rule
+C2.1 | Devices send QC runs as ordinary patient results. B1.3 identifies them and files them on the QC patient's QC/QA results, never on a person.
+C2.2 | Outcome: Pass when every analyte matches the expected value for the QC level (Positive level: Detected; Negative level: Not detected). Any other value, including Invalid, is Fail.
+C2.3 | QC and EQA results never appear in patient result lists or patient counts, and are never sent to a jurisdiction. They are sent to the EQA provider (D1.3).
+END
+## C3. QC status
+TABLE 1000,8632
+ID | Rule
+C3.1 | Status per clinic, shown separately for QC and EQA: ;; Green: the latest result is Pass and the next due date is more than qcAmberDays away. ;; Amber: the latest result is Pass and the next due date is within qcAmberDays (today included). ;; Red: the latest result is Fail, the due date has passed, or there is no result.
+C3.2 | Status shows on the QC/EQA order form (C1.4), the clinic view of the dashboard and the program dashboard (E1.3).
+C3.3 | When a clinic turns Red, the Clinic lead and the Program manager get one in-app alert naming the clinic, QC or EQA, and the reason (Failed, Overdue, No result).
+END
+# D. Result delivery
+## D1. Routing
+TABLE 1000,8632
+ID | Rule
+D1.1 | Every Positive patient result for a notifiable assay (assays config) is sent to the jurisdiction destination of the Business Unit above the patient's home clinic POS (OS.2).
+D1.2 | Every patient result (Positive, Negative or Invalid) is available to clinic staff in Tiger as soon as it is filed: on the patient record's Results and in the requesting clinician's results inbox. No message is sent to the clinic (AS.3). ;; Review, sign-off, abnormal and critical result handling and release to the patient portal follow the Results inbox and review PRD.
+D1.3 | Every QC and EQA result is sent to the EQA provider destination.
+D1.4 | Routing is automatic: the jurisdiction destination is configured per Business Unit and the EQA provider destination once for the program. A change applies to results filed after it and writes an audit entry.
+D1.5 | Each delivery starts as Queued and becomes Delivered when the destination acknowledges it. After deliveryRetries failed attempts, or a rejection, it becomes Failed with the error text.
+D1.6 | When a result is corrected, unmatched or re-matched, a correction is sent to every destination that already received it (isCorrection).
+END
+## D2. Delivery screen
+TABLE 1000,8632
+ID | Rule
+D2.1 | The delivery screen lists each delivery: result, patient (name and device ID), clinic, destination, status, attempts and last attempt. ;; Filters: status, clinic, destination type, date. Failed rows are shown first, in red.
+D2.2 | The user ticks any deliveries, in any status, and clicks "Resend". Confirm "Resend <N> results?". Each resend is a new attempt marked isResend.
+D2.3 | Every send, failure and resend writes an audit entry on the patient (or QC patient): user, time, destination and outcome.
+D2.4 | A delivery Failed for more than 1 hour shows as an in-app alert to the Clinic lead and the Integration administrator.
+D2.5 | Demo build: each destination is a folder. "Take destination offline (SIM)" makes every delivery to that destination fail until it is turned back on.
+END
+# E. Dashboard and reports
+## E1. Dashboard
+TABLE 1000,8632
+ID | Rule
+E1.1 | Tiles: total tests, Positive, Invalid and clinics reporting, for the selected period (default: this month) and the clinics in the user's scope.
+E1.2 | Tests per assay table: assay, total, Positive, Negative, Invalid and percent positive. Device and rapid test results are both counted. QC and EQA results are not.
+E1.3 | QC and EQA traffic lights for every clinic (C3.1), grouped by jurisdiction (Business Unit). Clicking a clinic shows its last 5 QC and EQA results with date, assay, level and outcome.
+E1.4 | The dashboard covers only the clinics in the user's scope (F1.2). The Program manager sees every clinic.
+E1.5 | Data is live: the dashboard refreshes at least every 5 minutes and on "Refresh".
+E1.6 | Workload report: tests by operator, clinic, assay and day, with the median and 90th percentile time from collection to result. Filters: period, clinic, jurisdiction, assay.
+END
+## E2. Reports and data access
+TABLE 1000,8632
+ID | Rule
+E2.1 | Users build, save and share their own lists and reports on orders and results (filters: assay, overall result, clinic, jurisdiction, date, source, kind) without vendor involvement. ;; Every report run and export is written to the access log (F1.3).
+E2.2 | A read API exposes orders, results, QC status and delivery status, limited to the caller's clinic scope and permissions. Patient names and identifiers are returned only to callers with View on a clinic role. The API specification is in the Integration PRD.
+END
+# F. Privacy and security
+Tiger must give at least the privacy and security protection Profile gives today. Rules F1.1 to F1.9 are built and tested like the rest of this PRD.
+## F1 Expectations
+TABLE 1000,8632
+ID | Expectation
+F1.1 | Named users. Every user has a unique login protected by multi-factor authentication. Shared logins are not allowed. Demo build: role switcher (R.4).
+F1.2 | Clinic scope. Users see only the patients, orders, results, queue items, deliveries and dashboard data for the clinics they are assigned to, directly (POS) or through their jurisdiction (Business Unit, OS.3). Search, suggestions (B2.2) and reports never show data outside that scope.
+F1.3 | Access log. Every record opened, order, result, match, unmatch, delivery, resend, report run, print, export and config change is logged: user, role, time, workstation, screen, action and reason when given. ;; Append-only: no role can edit or delete it. The Privacy officer sees a patient's log from the record and runs the User activity and Print and export reports.
+F1.4 | Encryption. All stored data is encrypted at rest (AES-256) and all traffic in transit (TLS 1.2 or later), including traffic to and from the interface engine and destinations.
+F1.5 | Minimum data. The QR label holds only the four fields in A2.1. The unmatched queue and suggestions show only name, DOB, sex, clinic and device patient ID.
+F1.6 | No health data where it does not belong. No patient names, identifiers or results in URLs, browser titles, logs other than the access log, error messages or analytics. The demo uses only the fictional seed data in section H.
+F1.7 | Print and export. Every printout and export of patient data is logged (F1.3) and has the footer "Confidential - printed by <user> on <date time>". Labels are logged but carry no footer.
+F1.8 | Screen lock and session. The screen locks after sessionLockMinutes idle (default 15) and hides all patient data until the user signs in again. The server session ends after 120 minutes idle.
+F1.9 | Hosting and law. Data is stored and processed in the customer's own country, under its health privacy law. The privacy office confirms the rules and a privacy impact assessment (PIA) is done before go-live. These are delivery checks, not demo features.
+F1.10 | Sensitive results. Results of assays marked sensitive (for example pregnancy and sexually transmitted infections) follow the sensitive-result rules in the Results inbox and review PRD: hidden from proxy portal access and never released to the patient automatically.
+END
+## F2 Profile parity
+TABLE 4816,4816
+Profile today | Tiger
+Custom forms: test order contact entry form, QC/EQA order, rapid test result entry | Built-in screens: test order (A1), QC/EQA order (C1), rapid test entry (B3)
+Macros: new encounter with order, QC order launcher, QC patient set-up, clinic assignment | One-click order (A1.1), one-click QC order (C1.2), QC patient per clinic (C1.1), home clinic (patient data)
+Lab results import (HL7) and the unmatched results queue | Receiving and matching (B1), unmatched queue with order creation (B2)
+Receiving provider matching in Practice Preferences | Clinician matching and "Clinician not known" (B1.4)
+Patient list import form | Bulk orders from a patient list (A3)
+Organisation Structure: Business Units (Divisions) and Places of Service, and organisation access | Jurisdictions and clinics in the Organisation Structure (OS.1 to OS.6), clinic scope (F1.2)
+Result delivery form and delivery agent | Delivery to jurisdictions and the EQA provider, delivery status and resend (D1, D2). No delivery to clinics: they work in Tiger (AS.3)
+Dashboard form | Dashboard (E1)
+Patient groups and reports | User-built reports (E2.1)
+Medical record audit | Access log (F1.3) and delivery audit (D2.3)
+END
+# G. Edge cases
+## G1. Orders and labels
+TABLE 900,3400,5332
+ID | Case | Expected behaviour
+G1.1 | Label printer unavailable | The order is still created. Show "Label not printed" with "Reprint label"
+G1.2 | Same assay already ordered for the patient today and not yet resulted | Warn "An open <assay> order exists from <time>. Create another?" Creating anyway is allowed
+G1.3 | Order cancelled after its sample was run | The result still files on the patient and is flagged "Order was cancelled"
+G1.4 | Lot expired | Not offered in the list. Typed by hand: blocked with "Lot <lot> expired on <date>"
+G1.5 | Field list changed while an order form is open | The open form keeps its lists. The server checks the values again on create and shows any that are no longer valid
+G1.6 | Patient has no identifier marked isDeviceId | Order can be created; the QR holds the clinic record number and the form shows "No device ID: the result will be matched by name and DOB"
+END
+## G2. Results and matching
+TABLE 900,3400,5332
+ID | Case | Expected behaviour
+G2.1 | Same message received twice | Stored once. The second copy is logged and ignored
+G2.2 | Sample ID matches a cancelled order | Not filed automatically. Goes to the queue with reason "Order was cancelled"
+G2.3 | Device patient ID matches but last name or DOB differs | Not filed. Goes to the queue with reason No patient match; the patient with that device ID is the first suggestion
+G2.4 | Result is for a clinic outside the user's scope | Not shown to the user in the queue, search or dashboard
+G2.5 | QC patient ID for a clinic that does not exist | Filed to the QC/QA queue with reason "Unknown clinic" for the Integration administrator
+G2.6 | Result for a deceased patient | Filed and routed; the result shows the deceased banner
+G2.7 | Two operators match the same queue item at the same time | The first save wins. The second sees "Already matched by <user> at <time>"
+G2.8 | Result arrives for a patient later merged | It follows the kept record (Patient registration PRD)
+END
+## G3. Delivery and QC
+TABLE 900,3400,5332
+ID | Case | Expected behaviour
+G3.1 | Destination down | Retries (D1.5), then Failed with the error text. Resend works once the destination is back
+G3.2 | No jurisdiction destination configured for the Business Unit | Failed with "No jurisdiction route for <Business Unit>". Alert to the Integration administrator
+G3.3 | Resend of a Delivered result | Sent again and marked isResend; the destination may receive it twice
+G3.4 | Negative or Invalid result, or a Positive result for an assay that is not notifiable (for example a pregnancy test) | Not sent anywhere. Available to the clinic in Tiger only (D1.2)
+G3.5 | Clinic has never run QC | QC status Red with reason No result
+G3.6 | QC result Invalid | Outcome Fail (C2.2)
+END
+# H. Seed data
+Fictional organisation, people and results. Load these for the demo build. demoToday is 24 November 2026.
+## Clinics, routing and users
+TABLE 1800,2800,5032
+Clinic (POS) | Jurisdiction (Business Unit) | Notes
+INU Inuvik | Beaufort-Delta | QC 10 days ago Pass, EQA 60 days ago Pass: both Green. Usual clinician Dr. Alex Rivera (code ARIVERA)
+TUK Tuktoyaktuk | Beaufort-Delta | QC 27 days ago Pass: Amber (due in 3 days). EQA 30 days ago Pass. Nurse Jo Bennett (code JBENNETT)
+NWL Norman Wells | Sahtu | Last QC 40 days ago: Red (overdue). EQA 178 days ago Pass: Amber
+TUL Tulita | Sahtu | QC fails on import of R07: Red. EQA 90 days ago Pass
+END
+QC patients: QC-INU, QC-TUK, QC-NWL, QC-TUL. The demo Clinic operator and Clinic lead are assigned to the Beaufort-Delta Business Unit, so they see INU and TUK (OS.3). Clinician code LOCUM9 does not exist (tests B1.4). Jurisdiction destinations: Beaufort-Delta public health and Sahtu public health (one per Business Unit). EQA provider destination: Tiger EQA Service.
+## Field lists and lots
+TABLE 1800,2600,2800,2432
+Test type | Assays (lots) | Test reasons | Sample types (sites)
+Respiratory | SARS-CoV-2 (SC2-2611); Flu A/B (FLU-2609); Respiratory 4-plex: SARS-CoV-2, Flu A, Flu B, RSV (R4-2610; R4-2601 expired 31 Oct 2026) | Symptomatic, Contact, Screening, Follow-up | Nasopharyngeal swab (Left, Right, Both); Nasal swab (none); Throat swab (none)
+Sexual health | CT/NG: chlamydia and gonorrhoea (CTNG-2608) | Screening, Symptomatic, Contact tracing | Urine (none); Swab (Vaginal, Endocervical, Rectal, Throat)
+Rapid tests | COVID-19 rapid antigen (RAT-2611); Strep A rapid (STA-2607); Urine hCG pregnancy (HCG-2610); Chlamydia rapid (CTR-2609) | Symptomatic, Screening, Contact tracing, Pregnancy confirmation | Nasal swab (none); Throat swab (none); Urine (none); Vaginal swab (none)
+Newborn | Transcutaneous bilirubin (no lots: meter reading) | Newborn screening, Jaundice | Skin, sternum (none)
+END
+## Assay settings
+TABLE 3000,1500,1500,1300,2332
+Assay | Result type | Notifiable | Sensitive | Notes
+SARS-CoV-2, Flu A/B, Respiratory 4-plex, COVID-19 rapid antigen | Qualitative | Yes | No | Positive results go to the jurisdiction
+CT/NG, Chlamydia rapid | Qualitative | Yes | Yes | Positive results go to the jurisdiction; sensitive-result rules apply
+Strep A rapid | Qualitative | No | No | Not sent
+Urine hCG pregnancy | Qualitative | No | Yes | Never sent; sensitive-result rules apply
+Transcutaneous bilirubin | Numeric, µmol/L | No | No | Reference range 0 to 200 µmol/L; plausible range 0 to 500
+END
+QC levels for every qualitative assay: Positive, Negative. EQA sample codes: EQA-2026-R2-01 to EQA-2026-R2-05.
+## Patients
+TABLE 2400,1700,2600,2932
+Patient | Device ID | DOB / sex / home clinic | Other
+Riley Ashford | TG100101 | 12 Feb 1988 / F / INU | Clinic record INU-0045. Usual clinician Dr. Alex Rivera
+Jordan Okafor | TG100102 | 3 Jul 1975 / M / INU | Clinic record INU-0046
+Casey Delgado | TG100103 | 21 Nov 2001 / X / TUK | Research ID RS-0193
+Morgan Whitfield | TG100104 | 9 Sep 1960 / F / NWL | Outside the demo operator's scope
+Taylor Brennan | TG100105 | 30 Apr 1995 / M / TUL | Outside the demo operator's scope
+Sam Novak | TG100106 | 14 Jun 1983 / F / INU | Same name and DOB as the next row
+Sam Novak | TG100107 | 14 Jun 1983 / F / TUK | Tests More than one match
+Baby of Ashford | TG100108 | 23 Nov 2026 / F / INU | Newborn of Riley Ashford
+END
+## Results in the import folder
+TABLE 700,2900,3400,2632
+File | Sent as | Content | Expected
+R01 | TG100102 OKAFOR Jordan | Respiratory 4-plex: Flu A Detected | Auto match. Positive: sent to Beaufort-Delta public health
+R02 | TG100103 DELGADO Casey | SARS-CoV-2 Not detected | Auto match. Negative: not sent, available in Tiger
+R03 | TG100199 ASHFORT Riley, 12 Feb 1988, F | SARS-CoV-2 Detected | Unmatched: No patient match
+R04 | No device ID, NOVAK Sam, 14 Jun 1983, F | Flu A/B Not detected | Unmatched: More than one match
+R05 | TG100105 BRENNAN Taylor, clinician LOCUM9 | CT/NG: CT Detected | Auto match. Clinician not known
+R06 | QC-INU, QC level Positive | Respiratory 4-plex: all Detected | QC Pass for INU
+R07 | QC-TUL, QC level Positive | SARS-CoV-2 Not detected | QC Fail for TUL
+R08 | Sample ID of the order from demo step 8 | SARS-CoV-2 Not detected | Auto match by sample ID (load after step 8)
+END
+# I. Demo script and acceptance tests
+Run in order on a fresh seed as Clinic operator (SIM) unless a step names another role. Each step passes only if every expected result is true. <sample ID> means a system-generated sample ID.
+TABLE 500,3300,4632,1200
+# | Do | Expect | Rules
+1 | As Integration administrator, run Import results (SIM) on the seed folder (R01 to R07) | "7 results received". R01, R02 and R05 filed on patients; R06 and R07 filed on QC patients; R03 and R04 in the unmatched queue | B1.2, B1.3, B1.6
+2 | As Clinic operator, open the unmatched queue | R03 with reason No patient match; R04 with More than one match. R05 is not visible (clinic TUL is out of scope) | B2.1, F1.2
+3 | Open R03 | Riley Ashford is suggested (same DOB, last name starts ASH) | B2.2
+4 | Click Match and create order on Riley Ashford; choose Test reason Symptomatic, Sample type Nasopharyngeal swab, site Both; save | Assay SARS-CoV-2, lot and sample ID came from the result. Result is on Riley's Results; order source Result; 4 clicks or fewer; audit entry written | B2.3, B2.4
+5 | Open R04 | Both Sam Novak records suggested, each with device ID and clinic. Choose the INU record and match. Queue is empty | B2.2, B2.3
+6 | Open Riley Ashford and click New test order | Form opens in a new encounter in one click. Assay, Test reason, Sample type, Sample site and Lot are disabled | A1.1, A1.2
+7 | Choose Test type Respiratory, then Assay SARS-CoV-2, then Sample type Nasopharyngeal swab | Assay offered: SARS-CoV-2, Flu A/B, Respiratory 4-plex. Lot offered: SC2-2611 only. Sites offered: Left, Right, Both | A1.2
+8 | Change Test type to Sexual health | Assay, Test reason, Sample type, Sample site and Lot are cleared and "Cleared: ..." is shown | A1.3
+9 | Set Respiratory, SARS-CoV-2, Symptomatic, Nasopharyngeal swab, Left, SC2-2611 and click Create order | Order Ordered. Sample ID INU-261124-0001. QR label holds TG100101\|INU-261124-0001\|Riley\|Ashford and shows no result | A1.5, A2.1, A2.2, A2.3
+10 | As Integration administrator, import R08 | Filed on Riley's order automatically; order status Resulted | B1.2, B1.5
+11 | On a new order for Jordan Okafor choose Respiratory 4-plex and type lot R4-2601 | Blocked: "Lot R4-2601 expired on 31 Oct 2026" | G1.4
+12 | Open Rapid test entry. Find Casey Delgado, click COVID-19 rapid antigen, pick RAT-2611, click Positive, Save | 4 steps, 6 clicks or fewer. Result on Casey's Results with source Manual. One delivery queued, to Beaufort-Delta public health. No clinic delivery | B3.1, B3.3, D1.1, D1.2
+13 | Enter a Strep A rapid result of Invalid for Casey | "Result is invalid. Repeat the test?" Repeat keeps patient and test selected | B3.4
+14 | Click QC/EQA order, choose clinic TUK | Opens on QC-TUK. Next QC due in 3 days, shown amber | C1.2, C1.4, C3.1
+15 | Choose QC, Respiratory, Respiratory 4-plex, level Positive, lot R4-2610, create | QR label holds R4-2610\|QC-TUK\|<QC sample ID> | C1.3
+16 | Search patients for "QC" | No QC patients are returned | C1.1
+17 | As Integration administrator, open the delivery screen | R01: Beaufort-Delta public health Delivered. R06 and R07: Tiger EQA Service Delivered. No rows for R02 or Casey's Invalid result, and no clinic destinations anywhere | D1.1 to D1.3, G3.4
+18 | Take Beaufort-Delta public health offline (SIM). As Clinic operator, enter a Positive COVID-19 rapid antigen result for Jordan Okafor | After 3 retries the jurisdiction delivery is Failed with the error text and shown first in red | D1.5, D2.1, D2.5
+19 | Turn Beaufort-Delta public health back on. Tick the failed row and click Resend | Delivered, marked as a resend. Jordan's audit shows the failed send and the resend with user and time | D2.2, D2.3
+20 | As Program manager, open the dashboard | Tiles and tests per assay shown (QC excluded). Traffic lights: INU QC and EQA green; TUK QC amber; NWL QC red, EQA amber; TUL QC red. No patient names anywhere | E1.1 to E1.3, R.3
+21 | Click TUL | Last QC shows R07, SARS-CoV-2, level Positive, Fail | E1.3, C2.2
+22 | As Clinic operator, open the dashboard and search "Whitfield" | Dashboard shows INU and TUK only. Search returns nothing | E1.4, F1.2
+23 | As Program manager, build a report "Positive results this month by clinic", save it and export it | Report saved without vendor help. Export is in the access log | E2.1, F1.3
+24 | As Clinic operator, look for Configure and for Cancel order | Neither is shown | R.1
+25 | As Clinic lead, unmatch R03 from Riley Ashford with reason Wrong patient | R03 is back in the queue. Its deliveries are marked for correction and a correction is sent | B2.6, D1.6
+26 | Open Rapid test entry. Find Riley Ashford, click Urine hCG pregnancy, pick HCG-2610, click Positive, Save | Result saved and marked sensitive. No delivery row is created (not notifiable) | B3.1, D1.1, G3.4, F1.10
+27 | Open Rapid test entry. Find Baby of Ashford, click Transcutaneous bilirubin, enter 245, Save | No lot step. Result shows 245 µmol/L in bold with flag H and range 0 to 200. No delivery row | B3.1, B3.6
+28 | Enter 2450 for the same test | "Check the value: 2450 µmol/L" before saving | B3.6
+29 | Enter a Chlamydia rapid Positive for Jordan Okafor | Delivery queued to Beaufort-Delta public health; result marked sensitive | D1.1, F1.10
+30 | As Program manager, open the workload report for this month | Tests by operator, clinic, assay and day, with median and 90th percentile collection-to-result time | E1.6
+31 | Set sessionLockMinutes to 1 and leave the app idle for 1 minute | Screen locks and hides patient data | F1.8
+END

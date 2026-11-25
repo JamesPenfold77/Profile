@@ -1,0 +1,221 @@
+TITLE: Results inbox and review: notifications, sign-off, critical results and portal release
+SUB: Product Requirements Document  |  Version 1.0  |  25 November 2026  |  Draft for review
+# Goal
+Every result reaches the person responsible for acting on it, is reviewed and signed off once, and nothing is lost when a locum leaves. Critical results are acknowledged within 30 minutes. Patients see their own results in the portal after review, except sensitive results, which a provider releases by hand.
+The rules apply the same way to every result, whatever its source: tests done in the clinic (Clinic testing PRD) and lab tests resulted by SoftLab (Lab orders and results PRD).
+> How to use this PRD: build every rule in sections A to G and Roles and permissions (R), load the seed data in section I, then run the demo script in section J. Every rule has a unique ID; tests and cross-references use these IDs.
+# Scope
+TABLE 4816,4816
+In scope | Out of scope
+A: the results inbox: what arrives, the list and the result view ;; B: notifications and per-user preferences, including "notify me when collected" ;; C: review and sign-off by the responsible provider ;; D: abnormal and critical results, acknowledgement and escalation ;; E: copies to other providers and care teams, delegation and locum hand-over ;; F: release to the patient portal and sensitive results ;; Audit log for the actions in this PRD | Any AI or machine-learning feature (summaries, prioritisation, suggested actions) ;; Creating orders and receiving results (Clinic testing PRD, Lab orders and results PRD) ;; Message formats and the SoftLab integration component (Integration PRD) ;; The patient portal itself: the demo uses a simulated portal view (F1.6) ;; Diagnostic imaging reports (Diagnostic imaging PRD; the same inbox rules are expected to apply) ;; Text messages and email to patients (Patient communication PRD)
+END
+# Users
+TABLE 2400,7232
+User | Does in this PRD
+Ordering provider (physician, nurse practitioner, midwife) | Receives, reviews and signs off results for the orders they placed; acknowledges critical results; releases results to the patient
+Community health nurse | Orders tests under medical directives and signs off their results; receives copies
+Home care nurse | Receives copies of results for patients on the home care team's list
+Clinic lead | Receives escalated critical results; reassigns unsigned results
+Clinic clerk | Sees which results need a follow-up visit and books it (no access to result values unless also a clinical role)
+Privacy officer | Reviews the access log for sensitive results
+END
+The demo build has a role switcher ("Provider (SIM)") instead of real login, and a user picker for the provider being simulated.
+# Roles and permissions
+## Permissions
+TABLE 2400,7232
+Permission | Covers
+View | Open the inbox and result values for patients in the user's clinic scope
+Sign off | Sign off results where the user is the responsible provider, or acts for them (E2)
+Release | Release a result to the patient portal by hand (F1.3)
+Reassign | Change the responsible provider of unsigned results; set a designated alternate for another user (E2.3)
+Configure | Notification defaults, critical thresholds for clinic tests, escalation chain, release rules (Config)
+END
+## How would roles be set up (who can do what)
+TABLE 2632,1400,1400,1400,1400,1400
+Role | View | Sign off | Release | Reassign | Configure
+Ordering provider | Yes | Yes | Yes | Own alternate only | -
+Community health nurse | Yes | Yes (own orders) | Yes (own orders) | - | -
+Home care nurse | Yes | - | - | - | -
+Clinic lead | Yes | Yes | Yes | Yes | -
+Clinic clerk | Follow-up flag only | - | - | - | -
+Site administrator | - | - | - | Yes | Yes
+END
+## Rules
+TABLE 1000,8632
+ID | Rule
+R.1 | A permission not marked Yes is not allowed, and its buttons are hidden. If it is called anyway, return "You do not have permission to <action>." and write an audit entry.
+R.2 | Signing off, acknowledging and releasing never change the result itself. Results are changed only by their source (a corrected result, C1.5).
+R.3 | Demo build: the role switcher and user picker set the current user. Rules R.1 and R.2 apply to the selected user.
+END
+# Data
+## Result fields used (read only)
+Results are created by the Clinic testing PRD and the Lab orders and results PRD. This PRD reads these fields.
+TABLE 2400,1700,800,4732
+Field | Type | Req. | Rule
+source | enum | Yes | Clinic test \| SoftLab
+status | enum | Yes | Preliminary \| Final \| Corrected \| Cancelled. Clinic test results are always Final
+priority | enum | Yes | Routine \| Urgent \| STAT, from the order
+orderingProvider | provider | Yes | The responsible provider by default (C1.1)
+copyTo | provider or team [] | No | Set on the order (E1.1)
+analytes | {name, value, unit, referenceRange, abnormalFlag}[] | Yes | abnormalFlag: H, L, A (abnormal, non-numeric), HH or LL (critical), or blank
+critical | bool | auto | True when any analyte is HH or LL, when SoftLab marks the result critical, or when a clinic test value passes its critical threshold (Config)
+sensitive | bool | auto | From the test or assay setting (pregnancy, sexually transmitted infections, HIV, genetic tests)
+collectedAt, collectedBy | datetime, provider | No | From the order or specimen
+END
+## Inbox records
+TABLE 2000,4300,3332
+Record | Fields | Rule
+inboxItem | itemId, userId, patientId, resultId, type (Result \| Copy \| Collected \| Critical \| Corrected), state (New \| Seen \| Done), arrivedAt | One per user per event. Copy items never need sign-off
+signOff | resultId, userId, actingFor, time, comment, followUp (None \| Book visit \| Repeat test \| Refer) | One per result version. A corrected result needs a new sign-off
+criticalAck | resultId, userId, time, method (In app \| Phone call), calledBy, readBack (bool), escalationLevel | D1
+release | resultId, releasedBy (user or Auto), time, rule | F1
+notificationPreference | userId, onCollected, onPreliminary, onFinal, abnormalOnly | B1
+alternate | userId, alternateUserId, from, to | E2
+auditEntry | userId, time, patientId, resultId, action, details | Written for: result opened, signed off, acknowledged, escalated, reassigned, released, copy sent
+END
+## Config
+TABLE 2600,1800,5232
+Key | Default | Rule
+criticalAckMinutes | 30 | Time to acknowledge a critical result before escalation (D1.3)
+escalationChain | Alternate, then Clinic lead | Per clinic
+criticalThresholds | Seed (I) | Critical low and high per numeric clinic test. SoftLab results carry their own critical flag
+autoReleaseHours | 72 | Normal, non-sensitive Final results are released to the portal at sign-off or after this many hours, whichever is first (F1.1)
+defaultPreferences | Final only | New users get onFinal on, everything else off
+unsignedReminderDays | 3 | An unsigned result older than this is highlighted and counted on the clinic lead's view
+END
+# A. Results inbox
+## A1. What arrives
+TABLE 1000,8632
+ID | Rule
+A1.1 | A Result item arrives for the responsible provider when a result is Preliminary, Final or Corrected, according to their preferences (B1). Final and Corrected always arrive.
+A1.2 | A Copy item arrives for each provider or team named in copyTo (E1).
+A1.3 | A Collected item arrives when the specimen is collected, if the provider asked for it (B1.2). It has no result values.
+A1.4 | A Critical item arrives immediately for a critical result, whatever the preferences, and starts the acknowledgement clock (D1).
+A1.5 | Results for a patient outside the user's clinic scope never arrive, except for the ordering provider of that order.
+END
+## A2. The inbox list
+TABLE 1000,8632
+ID | Rule
+A2.1 | The list shows: patient name, DOB, test, priority, status, flag, arrived time and item type. Unseen items are bold.
+A2.2 | Sort order: Critical not yet acknowledged, then STAT, then abnormal, then everything else; newest first within each group.
+A2.3 | Filters: item type, flag (Abnormal, Critical, Normal), state (New, Seen, Done), patient, date. Default: New and Seen.
+A2.4 | A Result item becomes Done when the result is signed off; a Copy or Collected item when the user clicks "Done". Done items stay searchable.
+A2.5 | The inbox badge shows the count of New items, with critical items counted separately in red.
+END
+## A3. Result view
+TABLE 1000,8632
+ID | Rule
+A3.1 | Opening an item shows the result: each analyte with value, unit, reference range and flag (H and L in bold, HH and LL in bold red), plus status, priority, collected time and by whom, performing lab or clinic, and comments.
+A3.2 | "Previous results" shows the last 5 values of the same test for a quick trend.
+A3.3 | Actions: Sign off, Sign off with follow-up (Book visit, Repeat test, Refer), Forward to a colleague, Release to patient (F1.3), Open patient record.
+A3.4 | Pathology and microbiology reports from SoftLab show as formatted text, with the PDF when SoftLab sends one.
+END
+# B. Notifications and preferences
+TABLE 1000,8632
+ID | Rule
+B1.1 | Each user sets their own preferences: notify on Collected, on Preliminary, on Final (always on), and "abnormal only" for Preliminary.
+B1.2 | On any order, the ordering provider can tick "Notify me when collected" for that order only, overriding their default (A1.3).
+B1.3 | Notifications show in the inbox and as an in-app alert. Critical alerts stay on screen until acknowledged or passed to the next person in the escalation chain.
+B1.4 | No result values are shown in an alert on a locked screen; the alert says only "New critical result" (privacy).
+END
+# C. Review and sign-off
+TABLE 1000,8632
+ID | Rule
+C1.1 | Each result has one responsible provider: the ordering provider unless reassigned (E2). Only the responsible provider, or someone acting for them, signs it off.
+C1.2 | Copy recipients can see and mark the item Done, but cannot sign off for the responsible provider.
+C1.3 | Sign-off records the user, time and optional comment and follow-up. "Book visit" creates a follow-up flag the clinic clerk sees on the patient (A3.3).
+C1.4 | A Preliminary result can be viewed but not signed off; sign-off is available once it is Final.
+C1.5 | A Corrected result reopens the item as Corrected, shows the old and new values side by side, and needs a new sign-off. If the old version was released to the patient, the corrected version replaces it in the portal with "Corrected on <date>".
+C1.6 | Results unsigned for more than unsignedReminderDays are highlighted in the provider's inbox and listed on the clinic lead's "Unsigned results" view by provider.
+END
+# D. Abnormal and critical results
+TABLE 1000,8632
+ID | Rule
+D1.1 | A critical result creates a Critical item for the responsible provider and starts a criticalAckMinutes timer.
+D1.2 | "Acknowledge" records the user, time and method. For a phone call (for example the lab phoning the clinic), the receiver records who called and ticks "Read back".
+D1.3 | If not acknowledged in time, the item escalates to the next person in escalationChain (alternate, then clinic lead) and the original provider still sees it. Each escalation is logged.
+D1.4 | A critical result cannot be signed off until it has been acknowledged.
+D1.5 | Abnormal (non-critical) results are flagged and sorted higher (A2.2) but need no acknowledgement.
+END
+# E. Copies, care teams and delegation
+TABLE 1000,8632
+ID | Rule
+E1.1 | Copy recipients are set on the order: named providers, or a care team (for example "Inuvik home care"). Every current member of a team gets a Copy item.
+E1.2 | When the order was collected by a different team (for example home care collected bloods for primary care), that team is added as a copy recipient automatically.
+E2.1 | Each user can name a designated alternate, with optional from and to dates (planned absence).
+E2.2 | While a user is absent or their account has ended (for example a locum's contract), new Result and Critical items go to their alternate, marked "for <user>". Sign-off records both.
+E2.3 | When a user's account ends, all their unsigned results move to their alternate. If none is named, they move to the clinic lead, who can reassign them.
+E2.4 | Reassigning a result changes the responsible provider, keeps the ordering provider unchanged, and is logged.
+END
+# F. Release to the patient portal and sensitive results
+TABLE 1000,8632
+ID | Rule
+F1.1 | Normal, non-sensitive Final results are released to the patient portal when they are signed off, or after autoReleaseHours if not yet signed, whichever is first.
+F1.2 | Abnormal and critical results are released only when signed off, never by time alone.
+F1.3 | A provider can "Release now" any non-sensitive result, including before sign-off, so the patient can review it before a visit.
+F1.4 | Sensitive results are never released automatically. A provider releases them by hand with "Release to patient", which asks "This is a sensitive result. Release it to the patient portal?".
+F1.5 | Sensitive results are never shown to proxy users (parents, guardians, substitute decision-makers), even after release to the patient. Each is shown in the proxy's view only as "A result is not shown".
+F1.6 | Demo build: "Portal view (SIM)" shows what the patient and a proxy would see, so release rules can be tested without the patient portal.
+END
+# G. Privacy
+TABLE 1000,8632
+ID | Rule
+G1.1 | Clinic scope: users see results only for patients in their clinic scope (Organisation Structure rules in the Clinic testing PRD), except results for orders they placed.
+G1.2 | Every opening of a sensitive result is written to the access log and listed in the Privacy officer's "Sensitive result access" report.
+G1.3 | Patient record masking and restricted records (Patient registration PRD) apply to the inbox: a masked result shows only "Restricted result" unless the user has access.
+G1.4 | Alerts and the inbox list never show result values on a locked screen, in browser titles or in notification text (B1.4).
+END
+# H. Edge cases
+TABLE 900,3400,5332
+ID | Case | Expected behaviour
+H1 | Result arrives for an order whose provider has no Tiger account (for example an Alberta specialist) | Goes to the clinic lead of the patient's home clinic, marked "No Tiger user"
+H2 | Preliminary then Final arrive within a minute | One item, updated to Final; the provider is not notified twice
+H3 | Result cancelled by the lab after it was seen | Item shows Cancelled with the lab's reason; nothing to sign
+H4 | Same critical result phoned and also in the inbox | One acknowledgement covers both; the phone call details are added to it
+H5 | Responsible provider is also the patient | Goes to their alternate; they cannot sign off their own result
+H6 | Patient deceased | Results still arrive and need sign-off; nothing is released to the portal
+H7 | Sensitive result for a patient with a proxy and no own portal account | Nothing is released; the provider is told "No patient portal account: tell the patient directly"
+END
+# I. Seed data
+Fictional people. Clinics and jurisdictions follow the Clinic testing PRD seed (Beaufort-Delta: Inuvik INU, Tuktoyaktuk TUK; Sahtu: Norman Wells NWL, Tulita TUL). demoToday is 25 November 2026.
+## Users
+TABLE 2600,2400,4632
+User | Role | Notes
+Dr. Alex Rivera | Ordering provider (locum physician), INU | Alternate: Dr. Sam Ito. Contract ends 30 Nov 2026. Preferences: Final only
+Dr. Sam Ito | Ordering provider (physician), INU | Clinic lead for INU
+Dr. Priya Nand | Ordering provider (pediatrician), Yellowknife | Not in the INU clinic scope; sees results for her own orders (G1.1)
+Jo Bennett | Community health nurse, TUK | Orders under medical directives
+David Kaye | Ordering provider (nurse practitioner), NWL | Alternate: none
+Lena Hart | Home care nurse, NWL | Member of "Norman Wells home care" team
+END
+## Patients and results
+TABLE 2200,2600,2600,2232
+Patient | Result | Ordered by / copies | Expected
+Sage Morin, 4 y, F, INU | CBC, STAT: haemoglobin 82 g/L (L), platelets 18 x10^9/L (LL) | Dr. Rivera, "Notify me when collected" ticked | Collected item first, then Critical item (D1)
+Sage Morin | Electrolytes, Final, normal | Dr. Priya Nand; copy Dr. Rivera | Nand signs off; Rivera gets a Copy item only (C1.2)
+Kim Morin, 31 y, F, TUK | BhCG 1450 IU/L, Final (sensitive) | Jo Bennett | Not auto-released (F1.4)
+Pat Lafferty, 72 y, X, NWL | Creatinine 412 µmol/L (H), Final | David Kaye; collected by Lena Hart (home care) | Norman Wells home care gets a Copy item automatically (E1.2)
+Riley Ashford, 38 y, F, INU | Fasting glucose 5.1 mmol/L, Final, normal | Dr. Rivera | Auto-released after 72 hours if not signed (F1.1)
+Jordan Okafor, 51 y, M, INU | Chlamydia rapid Positive (clinic test, sensitive) | Dr. Rivera | Sensitive: access logged (G1.2)
+END
+Proxy: Kim Morin is the proxy for Sage Morin in the portal.
+# J. Demo script and acceptance tests
+Run in order on a fresh seed. Use the user picker for each step's user. "SoftLab (SIM)" is the simulated lab screen from the Lab orders and results PRD.
+TABLE 500,3300,4632,1200
+# | Do | Expect | Rules
+1 | As the Inuvik collector, record collection of Sage Morin's CBC (Lab orders and results PRD B1.4). Then switch to Dr. Rivera | Rivera's inbox shows a Collected item for Sage, with no values | A1.3, B1.2
+2 | In SoftLab (SIM) send Sage's CBC result | Critical item at the top in red; badge shows 1 critical; locked-screen alert says only "New critical result" | A1.4, A2.2, B1.4, D1.1
+3 | Try to sign off the CBC | Blocked: "Acknowledge the critical result first" | D1.4
+4 | Wait criticalAckMinutes (demo: 1 minute) without acknowledging | Item escalates to Dr. Sam Ito, marked "for Dr. Rivera"; escalation logged; Rivera still sees it | D1.3
+5 | As Dr. Ito, acknowledge by phone: called by "Inuvik lab", tick Read back. Then sign off with follow-up Book visit | Acknowledgement and sign-off recorded with "acting for Dr. Rivera"; clerk sees a follow-up flag on Sage | D1.2, C1.3, E2.2
+6 | As Dr. Nand, open Sage's electrolytes and sign off | Signed. As Dr. Rivera, the Copy item has "Done" but no Sign off | C1.1, C1.2
+7 | Open Portal view (SIM) as Kim Morin (proxy for Sage) | Electrolytes shown (normal, signed). CBC shown (signed). Nothing sensitive | F1.1, F1.2, F1.6
+8 | As Jo Bennett, open Kim Morin's BhCG, sign off | Not released. Portal view (SIM) as Kim shows no BhCG | F1.4
+9 | Click Release to patient on the BhCG and confirm | Portal view as Kim shows the BhCG; access log has the release | F1.4, G1.2
+10 | As Lena Hart, open the inbox | Copy item for Pat Lafferty's creatinine (H, bold), added automatically as the collecting team | E1.1, E1.2
+11 | Advance the demo clock 72 hours | Riley Ashford's glucose is released without sign-off; Pat Lafferty's creatinine (abnormal) is not | F1.1, F1.2
+12 | In SoftLab (SIM) correct Riley's glucose to 7.4 mmol/L (H) | Item reopens as Corrected with old and new values; portal shows the new value with "Corrected on <date>" | C1.5
+13 | Set Dr. Rivera's account end date to today | All Rivera's unsigned results move to Dr. Ito; reassignment logged | E2.3, E2.4
+14 | As Privacy officer, open Sensitive result access | Openings of Kim Morin's BhCG and Jordan Okafor's chlamydia result are listed | G1.2
+15 | As Dr. Ito, view "Unsigned results" after advancing the clock 3 days | Pat Lafferty's creatinine listed under David Kaye | C1.6
+END

@@ -1,0 +1,85 @@
+TITLE: Clinic testing PRD: NWT coverage review
+SUB: Review of PRD v1.0 (Clinic testing: test orders, results, QC and result delivery)  |  25 November 2026  |  Draft
+# Summary
+The PRD covers the point-of-care testing slice of the NWT requirements well: tests run in a community clinic on a device or read by eye, QC/EQA, and sending positive results on. It does not cover the wider laboratory workflow that EV7124 Attachment E section 10 asks vendors to demonstrate: lab orders to the laboratory information system, specimen collection, transport and referral, result sign-off, and workload. Those belong in a separate Lab orders and results PRD.
+The use cases also expose problems inside this PRD's own scope; nine small changes are recommended below. The most important: D1.1 sends every positive result to the jurisdiction, so a positive pregnancy test would be reported to public health. Only notifiable results should be sent.
+TABLE 2408,2408,2408,2408
+Source | Covered | Partial | Gap or other PRD
+Attachment E section 10 (9 workflows + LIS note) | 0 | 7 | 3
+Use case lab and testing points (13) | 3 | 5 | 5
+END
+> Ratings: Covered = the PRD has rules and a demo step for it. Partial = some rules exist but a named part is missing. Gap = nothing in the PRD. Other PRD = belongs in another Tiger PRD; listed so it is not lost.
+# Sources reviewed
+TABLE 3200,6432
+Source | What was used
+17_EV7124_Attachment_E_-_Service_Domain_Demo.pdf | Section 10, Laboratory: Demonstration of Functionality (pages 14 and 15): the LIS note and workflows a) to i)
+NWT_Use_Case_1_Profile_Workflow_Mapping.docx | Jo: POCT pregnancy tests (A1, A5), BhCG requisition (B2), newborn bilirubin and metabolic screen (C3), row 7 Orders and results
+NWT_Use_Case_2_Profile_Workflow_Mapping.docx | Sage aged 4: CPOE with decision support (A5), STAT draw, QR health card arrival, sample-drawn notification, transport out of territory (A6), sign-off by ordering provider (B2), row 4 Orders and results
+NWT_Use_Case_3_Profile_Workflow_Mapping.docx | Sage aged 28: tests at the community lab (A3), results released to the patient before the visit (A4), point-of-care chlamydia test under an alias (B2), reportable disease notification (B3), row 4 Orders and results, row 8 Privacy
+NWT_Use_Case_4_Profile_Workflow_Mapping.docx | Sage aged 72: home care nurse collects bloods ordered by primary care, results visible to home care (B2), recurring dialysis monitoring labs (B6), row 6 Orders and results
+PRD- Tiger_ Clinic testing v1.0.docx | Rules A to G, Organisation Structure rules OS and assumptions AS, seed data and demo script
+END
+# Attachment E section 10: Laboratory
+NWT keeps SCC Soft Computer (SoftLab, SoftMic, SoftTotalQC and others) as its LIS in the first phase, across four acute care labs. NWT asks what it would lose with a third-party LIS, and asks vendors to demonstrate workflows a) to i) for chemistry, hematology, microbiology, immunohematology and pathology.
+TABLE 700,2300,3100,1000,2532
+Ref | NWT asks to demonstrate | PRD coverage | Rating | Missing
+10 | Limits of order entry, decision support, result management and notification with a third-party LIS | AS.3 and B1.1: results arrive from an interface engine. The LIS is not named | Partial | An assumption naming SCC SoftLab as the lab of record, the order and result messages exchanged, and a stated list of what Tiger does natively versus through the LIS
+a | Patient scheduling | None. Patient registration PRD covers arrival by health card scan only | Other PRD | Lab and collection appointments belong in the Scheduling PRD
+b | Order entry from within the EHR at the point of collection | A1: one-click test order with dependent fields and QR label, for point-of-care tests only | Partial | Lab requisitions to the LIS (CBC, BhCG, metabolic screen); priority (Routine, STAT); collection site; decision support at ordering; order sets
+c | Specimen tracking and transportation | A2: sample ID and QR label; order status Ordered, Resulted | Partial | Collected, in transit and received statuses; who collected and when; transport batch or manifest; sample-drawn notification to the ordering provider (UC2 A6)
+d | Quality control, analyzer and equipment calibration | C1 to C3: QC/EQA orders, QC patient per clinic, pass/fail, traffic lights, alerts | Partial | Device and analyzer register; calibration and maintenance records; lot verification; blocking a device whose QC is red. Lab-analyzer QC stays in SoftTotalQC
+e | Results reporting workflow | B1, B2, B3, D1.2: results filed, matched, shown on the record and in the requesting clinician's results inbox | Partial | Abnormal and critical flags; critical result call-back; review and sign-off by the ordering provider; notification preferences; release to the patient portal; quantitative results with units and reference ranges
+f | Reporting and results reconciliation | B2: unmatched results queue; D2: delivery status and resend | Partial | Outstanding orders with no result after a set time; results without an order; reconciliation report by clinic
+g | Specimen workflow, including referral from NWT communities to NWT labs and from NWT labs to external labs such as Alberta Health Services | None | Gap | Referral-out orders, packaging and shipping, tracking of referred specimens, and results returned from referral labs. Belongs in the Lab orders and results PRD
+h | Workload capture and reporting | E1.2 counts tests per assay | Gap | Tests per operator, clinic and day; time from order to result; device usage
+i | User-defined reports for program planning and legislated public health reporting | E2.1 user-built reports; D1.1 sends positive results to the jurisdiction | Partial | Legislated reporting needs a notifiable flag per assay (see change 1) and the reportable disease form (Public health PRD)
+END
+# Use case lab and testing points
+TABLE 900,3000,2700,1000,2032
+Point | What the story needs | PRD coverage | Rating | Missing
+UC1 A1 | CHN confirms pregnancy with a routine urine pregnancy test in the primary care clinic | B3 rapid test entry | Covered | Seed data has no pregnancy test (change 7)
+UC1 A5 | Midwife runs a POCT pregnancy test in the Regional Health Centre; the result is captured in the EMR | B3, B3.3 | Covered | A positive pregnancy test must not go to the jurisdiction (change 1)
+UC1 B2 | CHN sends a BhCG requisition to the lab | None | Other PRD | Lab requisition to the LIS
+UC1 C3 | Newborn transcutaneous bilirubin and 24-hour metabolic screen collected at the lab | B3 allows only Positive, Negative, Invalid | Partial | Numeric point-of-care results with units and ranges (change 2). Metabolic screen is a referral-out specimen (Lab PRD)
+UC2 A5 | Physician orders CBC, electrolytes and LFTs; ordering suggests tumour markers | None | Other PRD | Lab CPOE with decision support
+UC2 A6 | STAT order; lab scans the QR health card to register arrival; sample-drawn notice to the locum; samples packed for transport to Yellowknife or out of territory | Arrival by scan in the Patient registration PRD only | Gap | Priority (change 3); collected status and notification; transport (Lab PRD)
+UC2 B2 | Primary care physician alerted to new results; sign-off assigned to the ordering pediatrician | D1.2 shows results in the requesting clinician's inbox | Partial | Review and sign-off, and copies to other providers (change 4)
+UC3 A3 | Blood, urine and semen tests for both partners; collection site set to the community lab | None | Other PRD | Collection site on lab orders
+UC3 A4 | Physician notified of results; patient reviews results in the portal before the visit | D1.2 | Partial | Release to the patient portal, with a rule for which results are held back (change 5)
+UC3 B2 | PHN runs a point-of-care chlamydia test under the alias Dakotah; Shawn tested as a contact | B3 rapid test entry; CT/NG device assay in seed | Covered | Sensitive result handling (change 5); seed has no rapid chlamydia test (change 7)
+UC3 B3 | Reportable disease form and electronic notification to the Chief Public Health Officer | D1.1 sends positives to the jurisdiction | Partial | Notifiable flag (change 1); reportable disease form and case file (Public health PRD)
+UC4 B2 | Home care nurse collects bloods ordered by primary care; result notification also visible to home care | None for collection by another team | Partial | Collected by a different person or team from the orderer; result copies to the care team (change 4)
+UC4 B6 | Lab tests at every dialysis visit | None | Gap | Recurring or standing orders (Lab PRD)
+END
+# Recommended changes to this PRD
+Small changes that keep the PRD's scope (tests done in the clinic) and close the problems the use cases expose.
+TABLE 700,3400,4332,1200
+# | Change | Why | Affects
+1 | Add a notifiable flag per assay. Send a Positive result to the jurisdiction only when its assay is notifiable. Seed: SARS-CoV-2, Flu A/B, Respiratory 4-plex, CT/NG and Strep A notifiable; pregnancy not | D1.1 today sends every positive, so a positive pregnancy test (UC1 A1, A5) would be reported to public health. Legislated reporting needs the flag (10 i, UC3 B3) | Config, D1.1, G3.4, H, demo steps 12 and 17
+2 | Allow numeric point-of-care results: value, unit, reference range and abnormal flag, for example bilirubin, glucose, haemoglobin, INR | B3 and the result record allow only Detected, Not detected, Invalid. UC1 C3 needs a bilirubin value | Data (result), B3, E1.2
+3 | Add priority (Routine or STAT) to test orders and show STAT first in the unmatched queue | UC2 A6; 10 b | Data (order), A1, B2.1
+4 | Add result review: the requesting clinician signs off each result; Positive, abnormal and critical results are flagged in the inbox; copies can go to other providers or a care team, for example home care | UC2 B2, UC4 B2; 10 e. D1.2 places results in an inbox but nothing closes the loop | D1.2, new rule set, demo
+5 | Mark sensitive assays (pregnancy, STI): hidden from proxy portal access and held from patient release until reviewed; other results released to the portal after sign-off | UC3 A4 and B2; UC3 row 8 privacy. The PRD has no portal or sensitive-result rules | Privacy F, Config
+6 | Add a workload report: tests by operator, clinic, assay and day, and time from order to result | 10 h | E1 or E2
+7 | Seed data: add rapid tests "Urine hCG (pregnancy)" and "Chlamydia rapid", and a numeric test "Transcutaneous bilirubin" | So the demo can replay UC1 A1, A5, C3 and UC3 B2 | H, demo
+8 | Record who collected the sample and when, separate from who ordered it | UC4 B2 (home care collects for primary care); 10 c | Data (order), A1, B3
+9 | Add assumption AS.4: lab tests other than point-of-care tests are ordered and resulted through SCC SoftLab; this PRD covers only tests done in the clinic | NWT keeps SoftLab in phase 1 (section 10 note); makes the scope boundary explicit | Assumptions, Scope
+END
+# Needs other PRDs
+TABLE 2600,7032
+PRD | Covers
+Lab orders and results (LIS interface) | Requisitions to SCC SoftLab (HL7 orders) and results back; decision support and order sets; collection site; collected, in-transit and received specimen statuses; transport manifests; referral to Yellowknife and Alberta Health Services; recurring orders; outstanding-order reconciliation; what Tiger loses with a third-party LIS (10 b, c, e, f, g; UC1 B2, UC2 A5, A6, UC3 A3, UC4 B6)
+Scheduling | Lab and collection appointments, results-visit booking (10 a; UC3 A4)
+Results inbox and notifications | Inbox, notification preferences (results complete, sample drawn), sign-off delegation when a locum leaves (UC2 A6, B2; UC2 row 13). Change 4 can start here instead
+Patient portal | Result release rules, proxy access, patient-entered home test results (UC1 A4, C3; UC3 A4)
+Public health case management | Reportable disease form, case file, contact tracing and notification to the Chief Public Health Officer (UC3 B1 to B3)
+END
+# Open questions for NWT
+TABLE 700,8932
+# | Question
+Q1 | Which assays are notifiable in NWT, and what format and endpoint does the Office of the Chief Public Health Officer accept for lab notifications?
+Q2 | Which point-of-care tests are used in community health centres and health cabins, and which give numeric results?
+Q3 | Should point-of-care results also be sent to SoftLab so the LIS holds the complete lab record?
+Q4 | Which results must be held back from the patient portal, and for how long?
+Q5 | Attachment E asks vendors to demonstrate "the Solution's LIS product". Tiger has no LIS: is a native-EHR-plus-SoftLab answer acceptable for the demonstration?
+END
