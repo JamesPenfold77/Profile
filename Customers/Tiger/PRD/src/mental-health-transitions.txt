@@ -1,0 +1,248 @@
+TITLE: Mental health transitions of care: hospital and ED notifications, residential treatment, discharge follow-up and hand-over
+SUB: Product Requirements Document  |  Version 1.0  |  25 November 2026  |  Draft for review
+# Goal
+When a person with mental health or addiction needs moves between settings (community, emergency department, psychiatry unit, residential treatment in or out of the territory, home and community care), the people caring for them know about it straight away, the care plan travels with them, and nobody is lost after discharge. Every move has a sender, a receiver, a hand-over and a follow-up, and Tiger shows where each step stands.
+Targets: community care team notified of an ED visit or admission within 15 minutes of the hospital event; follow-up contact within 7 days of a psychiatric discharge for 90% of patients; residential treatment referral packets complete on first send for 90% of referrals.
+This is step 5 of the Mental Health PRD set for NWT EV7124 Attachment E, Section 8 (items 8a follow-up, 8b and 8i). It uses the episode and consent rules of the Mental health intake and screening PRD ("Intake PRD"), the care plan of the Mental health assessment and care plan PRD ("Care plan PRD") and the legal status of the Mental Health Act PRD ("MHA PRD").
+> How to use this PRD: build every rule in sections A to H and Roles and permissions (R), load the seed data in section J, then run the demo script in section K. Every rule has a unique ID; tests and cross-references use these IDs.
+# Scope
+TABLE 4816,4816
+In scope | Out of scope
+A: transition events from the hospital information system and other sources (ED visit, admission, transfer, discharge, death) and who is notified ;; B: referrals out to residential treatment, psychiatry and other services, with the application packet, acceptance, signatures and status ;; C: care while waiting and before departure ;; D: return and discharge: discharge summary, medication reconciliation, care plan review and follow-up within a set time ;; E: hand-over between workers, programs and settings, including transition to home and community care ;; F: virtual follow-up and patient progress updates before the follow-up visit ;; G: the transitions dashboard and measures ;; Audit log | Any AI or machine-learning feature ;; ED triage, inpatient orders, bed management and census (hospital information system) ;; The interface engine and message formats (Integration PRD): the demo uses a simulated ADT feed (A1.5) ;; Medical Travel booking and approval (Medical Travel system; Scheduling PRD links to it) ;; Residential treatment facilities' own systems ;; Prescribing and interaction checking (Medications PRD); this PRD uses the medication list ;; Mental Health Act certificates and conveyance (MHA PRD) ;; Funding applications
+END
+# Users
+TABLE 2400,7232
+User | Does in this PRD
+Assigned worker (case worker, counsellor) | Receives transition notifications, sends referrals, coordinates care while waiting, leads follow-up after return
+Mental health clinician, psychiatrist | Receives notifications for their patients; writes or receives hand-overs; reviews the care plan after discharge
+Primary care provider | Receives notifications when on the care team or with consent; reconciles medications in the community
+Hospital liaison or discharge planner (designated facility) | Sends discharge summaries and follow-up requests to the community team; may be a Tiger user or not
+Residential treatment coordinator (external) | Receives referral packets, sends acceptance, signature requests and progress; no Tiger access
+Program lead | Watches the transitions dashboard; reassigns follow-ups
+Home care case manager | Receives transitions to home and community care
+Patient | Completes "how are you doing" updates before follow-up (F2)
+END
+# Roles and permissions
+## Permissions
+TABLE 2400,7232
+Permission | Covers
+View | See transitions and referrals for episodes in the user's scope (Intake PRD F1.1)
+Refer | Create, send and track referrals out; record acceptance and replies
+Coordinate | Record transitions by hand, acknowledge notifications, complete follow-up tasks, write hand-overs
+Configure | Notification rules, follow-up targets, referral packet templates, receiving services
+END
+## How would roles be set up (who can do what)
+Yes = allowed. - = not allowed and not shown (R.1).
+TABLE 2632,1750,1750,1750,1750
+Role | View | Refer | Coordinate | Configure
+Assigned worker | Yes | Yes | Yes | -
+Mental health clinician, psychiatrist | Yes | Yes | Yes | -
+Primary care provider | Notifications only, with consent (A2.3) | Yes (own patients) | Medication reconciliation only | -
+Program lead | Yes | Yes | Yes | -
+Home care case manager | Transitions to home care only | - | Yes (home care) | -
+Site administrator | - | - | - | Yes
+END
+## Rules
+TABLE 1000,8632
+ID | Rule
+R.1 | A permission not marked Yes is not allowed, and its buttons are hidden. If it is called anyway, return "You do not have permission to <action>." and write an audit entry. Permissions are checked on the server.
+R.2 | Nothing is ever hard-deleted. A transition recorded in error is marked entered-in-error with a reason.
+END
+# Data
+TABLE 2000,4300,3332
+Record | Fields | Rule
+transition | transitionId, patientId, episodeId, kind (ED visit \| Admission \| Transfer \| Discharge \| Left against advice \| Residential treatment start \| Residential treatment end \| Out-of-territory care start \| Out-of-territory care end \| Death), facility, unit, time, source (ADT feed \| Manual \| Referral reply), mhaStatus, followUpDue, state (New \| Acknowledged \| Follow-up done \| Closed) | A, D
+referralOut | referralId, episodeId, service, serviceType (Residential treatment \| Detox \| Psychiatry \| Inpatient \| Private provider \| Other), inTerritory (bool), packet[], sentAt, channel, decision (Pending \| Accepted \| Waitlisted \| Declined), decisionAt, admissionDate, acceptanceLetter, signatureRequests[], medicalTravelRef, state | B
+signatureRequest | referralId, page, requestedBy, requestedOf, requestedAt, signedAt | B2.4
+handover | handoverId, patientId, fromUserOrService, toUserOrService, kind, content{}, sentAt, acknowledgedBy, acknowledgedAt | E
+followUp | transitionId, due, kind (Phone \| In person \| Virtual), owner, doneAt, outcome, attempts[] | D3
+progressUpdate | patientId, sentAt, completedAt, answers{}, reviewedBy | F2
+auditEntry | userId, role, time, patientId, action, details | Every view, notification, referral, packet send, hand-over and follow-up
+END
+## Config
+TABLE 2600,1800,5232
+Key | Default | Rule
+notifyOn | ED visit, Admission, Transfer, Discharge, Left against advice, Death | Transition kinds that notify the community care team (A2.1)
+followUpDays | Psychiatric discharge: 7; ED visit for self-harm or mental health: 2; Residential treatment end: 3 | Days to first follow-up contact (D3.1). To confirm with NWT HSS
+followUpAttempts | 3 | Attempts before the follow-up goes to the program lead (D3.4)
+referralPackets | Seed (J) | Documents and fields each receiving service needs (B1.2)
+receivingServices | Seed (J) | Residential treatment facilities, detox, psychiatry and other services, with channel (e-referral, secure email, fax) and contact
+readmissionDays | 30 | Window for the readmission measure (G2.1)
+END
+# A. Transition events and notifications
+## A1. Receiving events
+TABLE 1000,8632
+ID | Rule
+A1.1 | Transition events arrive from the hospital information system (ADT: registration, admission, transfer, discharge) through the interface (Integration PRD), are matched to the patient by health card number and name, and become transition records.
+A1.2 | Events that cannot be matched go to the Integration PRD's unmatched queue; they are never attached to a patient by name alone.
+A1.3 | Staff can record a transition by hand (for example "Started residential treatment at <facility>" or "In hospital in Edmonton") with source Manual.
+A1.4 | The episode shows a "Where is the patient now" line from the latest open transition (for example "In psychiatry unit, Stanton, since 12 Nov"), updated by each new event. It also feeds Care plan PRD B4.1.
+A1.5 | Demo build: "Hospital ADT (SIM)" sends ED registration, admission, transfer and discharge events for a chosen patient.
+END
+## A2. Notifications
+TABLE 1000,8632
+ID | Rule
+A2.1 | For each transition kind in notifyOn, the patient's mental health care team (assigned worker, care team, psychiatrist) and primary care team are notified in the app, with the patient name, kind, facility and time (Use Case 3, D5).
+A2.2 | Notifications to the mental health care team go out whatever the patient's consent to share, because the team already holds the episode.
+A2.3 | Notifications to the primary care team, or to anyone outside the mental health care team, follow consent to share (Intake PRD F2.1): with "Existence only" or more, they get the notification; without consent they get it only if they are the patient's primary care provider and the notice says only "<Patient> was seen at <facility>" with no unit name that reveals mental health care (for example not "Psychiatry unit").
+A2.4 | A notification needs acknowledgement by one member of the care team. Unacknowledged notifications after 1 working day go to the program lead.
+A2.5 | Notification text on a locked screen or outside the app never includes the patient's name or the unit (Intake PRD F1.4).
+A2.6 | An admission or discharge for a patient with an MHA status updates the legal status badge information (MHA PRD B3.1) and is shown in the notification.
+END
+# B. Referrals out
+## B1. Creating a referral
+TABLE 1000,8632
+ID | Rule
+B1.1 | From the episode or care plan, the worker refers to a receiving service (receivingServices). The referral becomes a planned item of kind Referral on the care plan (Care plan PRD C1.6).
+B1.2 | Each service has a referral packet template (referralPackets) listing what it needs, for example: referral form, consent to release information, latest assessment summary, care plan, screens, medication list, recent lab results, medical clearance, Medical Travel application. Items already in Tiger are filled in; missing items are listed.
+B1.3 | The packet cannot be sent until every required item is present or marked "Not available" with a reason, and the patient's consent to send it is recorded.
+B1.4 | Sending uses the service's channel (e-referral, secure email or fax). Tiger records what was sent, to whom, how and when. The packet is a PDF set with "Confidential: shared with consent on <date>" on each page.
+END
+## B2. Tracking replies
+TABLE 1000,8632
+ID | Rule
+B2.1 | The referral shows its state: Draft, Sent, Received by service, Accepted (with admission date), Waitlisted, Declined (with reason), Admitted, Completed, Cancelled.
+B2.2 | Replies (acceptance letter, waitlist notice, decline) are filed to the referral and set its state; the worker gets a task to act on each. A copy of the acceptance letter can be released to the patient (Use Case 3, C3).
+B2.3 | No reply within the service's expected response time (Config per service, default 5 working days) creates a task "Follow up referral with <service>".
+B2.4 | Signature requests: when a service says a page is unsigned (Use Case 3, C3: the counsellor had not signed a required page), the worker opens the request, signs the page electronically and returns it the same day. The request records the page, when asked and when signed.
+B2.5 | Medical Travel: the referral records the Medical Travel reference and status as reported by the Medical Travel system or entered by staff. Travel details (date, flight, escort) show on the referral and are sent to the patient by safe contact (Intake PRD B3).
+END
+# C. Care while waiting and before departure
+TABLE 1000,8632
+ID | Rule
+C1.1 | While a referral is Accepted or Waitlisted, the episode shows "Waiting for <service>, admission <date>". The care plan can hold a "While waiting" section with interventions (for example weekly check-ins, a group, Care plan PRD B2) so aftercare is set up before departure (Use Case 3, C3 to C5).
+C1.2 | With the patient's consent, a confidential notice goes to the primary care provider "in case supports are needed before departure" (Intake PRD F2.3).
+C1.3 | Risk is re-screened before departure if the last risk screen is older than 14 days (Intake PRD D1).
+C1.4 | A "Before you go" checklist on the referral: travel confirmed, medications supplied for the stay, consent forms signed, support person informed, aftercare appointment booked for the day after return. Unchecked items show on the worker's list 3 days before departure.
+C1.5 | The aftercare appointment (C1.4) is booked before departure with the expected return date, and moves automatically if the return date changes.
+END
+# D. Return and discharge
+## D1. Discharge information
+TABLE 1000,8632
+ID | Rule
+D1.1 | A discharge event (A1.1) or residential treatment end creates a task for the assigned worker: "Patient discharged from <facility>: review and follow up".
+D1.2 | Discharge summaries and treatment progress reports received electronically are filed to the episode automatically; paper ones are scanned and filed. Until one arrives, the task shows "Discharge summary not received" and, after 2 working days, prompts the worker to request it.
+D1.3 | The psychiatrist's summary to the primary care team (Use Case 3, D6) is filed in both the episode and the primary care record, following consent (Intake PRD F2).
+END
+## D2. Medication reconciliation
+TABLE 1000,8632
+ID | Rule
+D2.1 | Each discharge creates a medication reconciliation task for the primary care provider or psychiatrist on the care team: the discharge medication list beside the community medication list, with started, stopped and changed medicines marked.
+D2.2 | Each medicine is confirmed, changed or stopped; the community medication list is updated so interaction checking uses the complete list (Use Case 3, D4).
+D2.3 | Medication planned items on the care plan (Care plan PRD C1.4) update from the reconciled list. A stopped medicine ends its protocol items after the clinician confirms (Care plan PRD I2).
+END
+## D3. Follow-up
+TABLE 1000,8632
+ID | Rule
+D3.1 | Each discharge or end of treatment creates a follow-up with a due date from followUpDays, owned by the assigned worker (or the program lead if none).
+D3.2 | The follow-up records each attempt (phone, text, in person, virtual) with time and result. A completed contact records the outcome: Seen and well, Seen with concerns, Booked appointment, Declined follow-up, Re-admitted.
+D3.3 | A risk re-screen is offered at the first follow-up after a psychiatric discharge or a self-harm ED visit (Intake PRD D1).
+D3.4 | After followUpAttempts without contact, the follow-up goes to the program lead with "Unable to contact"; the lead decides next steps (for example a wellness check through the community health centre).
+D3.5 | A follow-up past its due date shows in red on the worker's list and the transitions dashboard (G1).
+D3.6 | The care plan is reviewed within 14 days of return (Care plan PRD B5) with the patient and, if they agree, their support people (Use Case 3, D6).
+END
+# E. Hand-over
+TABLE 1000,8632
+ID | Rule
+E1.1 | A hand-over is written when care moves between workers, programs or settings (Appendix D 4.1.16, 4.1.17): for example community to inpatient, inpatient to community, youth to adult (Intake PRD H2), mental health to home and community care.
+E1.2 | The hand-over template (per kind, Config) holds: reason for transition, current risk and safety plan, legal status (MHA PRD), active problems, medications, care plan goals and open planned items, key contacts and support people, consent to share, and what the receiver is asked to do.
+E1.3 | Most fields fill from the record; the sender reviews and adds to them. The hand-over is sent to a named receiver or a receiving team, who must acknowledge it. Responsibility moves on acknowledgement, not on sending.
+E1.4 | Unacknowledged hand-overs after 1 working day go to the receiving team's lead and the sender is told.
+E1.5 | To an external receiver (for example a residential facility or a private provider), the hand-over is sent as a PDF with the referral (B1.4) and acknowledgement is recorded by the sender when confirmed.
+E1.6 | Transition to home and community care: the hand-over creates a referral to the home care intake (Home and community care PRD) with the care plan and the agreed mental health follow-up, and adds the home care case manager to the care team when accepted.
+END
+# F. Virtual follow-up and patient updates
+## F1. Virtual follow-up
+TABLE 1000,8632
+ID | Rule
+F1.1 | Follow-ups can be booked as virtual visits (Scheduling PRD), with the link sent by safe contact (Intake PRD B3). The follow-up is complete when the virtual visit is held and documented.
+F1.2 | A virtual follow-up note uses the Care plan PRD session note with mode Virtual and records where the patient was (home, health centre) for safety planning.
+END
+## F2. Progress updates before follow-up
+TABLE 1000,8632
+ID | Rule
+F2.1 | Two days before a follow-up, the patient gets a "How are you doing?" update in the portal (8a): mood and sleep scales, medication taken as prescribed (yes, sometimes, no), side effects, substance use since discharge, goals progress (Care plan PRD E2.2), questions for the visit, and any screens the worker chose (Intake PRD C4.1).
+F2.2 | The update is "Patient reported" and shows on the follow-up for the worker to review before the visit. Risk answers follow Intake PRD C4.4 and C4.5.
+F2.3 | If no update is completed, the follow-up shows "No update from patient"; this does not stop the visit.
+END
+# G. Transitions dashboard and measures
+## G1. Dashboard
+TABLE 1000,8632
+ID | Rule
+G1.1 | The program's transitions dashboard lists patients currently in hospital, in residential treatment or out of territory; referrals awaiting a reply; departures in the next 7 days with unchecked items; follow-ups due and overdue; hand-overs not acknowledged.
+G1.2 | Each row shows name or alias, transition, facility, dates, owner and state. Filters: program, Place of Service, worker, transition kind.
+END
+## G2. Measures
+TABLE 1000,8632
+ID | Rule
+G2.1 | Per program and period: follow-up within target (percent) by transition kind; median days to follow-up; readmissions within readmissionDays; ED visits for mental health per 100 active episodes; referral packets complete on first send; residential referral outcomes (accepted, waitlisted, declined, completed).
+G2.2 | Measures are counts and percentages with small numbers suppressed as in Care plan PRD E4.3.
+END
+# H. Privacy and parity
+TABLE 1000,8632
+ID | Rule
+H1.1 | Transitions and referrals belong to the episode and inherit its privacy (Intake PRD F1, F3). A masked episode's transitions are hidden from everyone outside the care team except the legal status badge (MHA PRD F1.3).
+H1.2 | Profile parity: HL7 ADT inbound with notifications to the care team; referrals with Decision and Status, document packets and electronic delivery; tasks and work queues; letters and summaries filed to the record. Tiger provides these as the built-in screens above.
+END
+# I. Edge cases
+TABLE 900,3400,5332
+ID | Case | Expected behaviour
+I1 | ED visit for a patient with no mental health episode | No mental health notification; the primary care team is notified under normal rules
+I2 | Patient leaves the ED before being seen | Transition "Left against advice" notifies the care team; follow-up due in 1 day
+I3 | Residential treatment ends early (patient leaves) | Worker records Residential treatment end with reason; follow-up due in followUpDays; aftercare appointment moved to the earliest date
+I4 | Discharge event arrives but the patient is readmitted the same day | Both events kept; the follow-up is cancelled with reason "Re-admitted"; readmission counted
+I5 | Patient discharged to another region (Inuvik to Yellowknife) | Hand-over to the receiving program; follow-up owner changes on acknowledgement (E1.3)
+I6 | Out-of-territory facility sends progress by fax with no patient identifier but the name | Filed to the unmatched documents queue (Integration PRD), never to a patient by name alone
+I7 | Patient declines follow-up | Recorded with D3.2 outcome Declined follow-up; risk considered; follow-up closed
+END
+# J. Seed data
+Continues the earlier Mental Health PRD seed (Sage, alias Dakotah; Kim Tanaka; Greg Arden; Dr. Ruth Okpik; Dana Wu). demoToday is 25 November 2026.
+TABLE 2600,7032
+Item | Seed
+Receiving services | Alberta residential addiction treatment centre (fictional "Northern Lights Recovery Centre", out of territory, secure email, packet: referral form, consent, assessment summary, care plan, medication list, medical clearance, Medical Travel application); Stanton psychiatry (in territory, e-referral)
+Hospital ADT (SIM) | Stanton Territorial Hospital ED and psychiatry unit
+Follow-up targets | As in Config
+Home care | Yellowknife home care intake; case manager Lena Hart
+END
+# K. Demo script and acceptance tests
+Run in order. Use the user picker for each step's user. Story steps follow Use Case 3 (C3 to D6).
+TABLE 500,3300,4632,1200
+# | Do | Expect | Rules
+1 | As Kim, refer Sage to Northern Lights Recovery Centre | Packet lists 7 items; assessment, care plan and medication list filled in; medical clearance and Medical Travel application missing | B1.1, B1.2
+2 | Try to send; then attach the missing items and record consent; send | Blocked first; then sent with the consent footer and logged | B1.3, B1.4
+3 | Record the acceptance letter with admission date; release a copy to Sage | Referral Accepted; task created; Sage sees the letter in Portal view (SIM) | B2.1, B2.2
+4 | The centre reports an unsigned page; as Kim, sign it | Signature request signed the same day | B2.4
+5 | Add Medical Travel reference and flight; complete the Before you go checklist; book aftercare for the day after return | Travel sent by safe contact; checklist done; aftercare booked | B2.5, C1.4, C1.5
+6 | Record Residential treatment start | Episode shows "In residential treatment at Northern Lights Recovery Centre"; care plan stays Active | A1.3, A1.4
+7 | Record Residential treatment end; file the progress report | Task for Kim; follow-up due in 3 days; care plan review due within 14 days | D1.1, D1.2, D3.1, D3.6
+8 | In Hospital ADT (SIM) send an ED registration for Sage, then admission to the psychiatry unit | Kim, Greg and Dr. Okpik notified within the app; Dana Wu (Existence only consent) notified; locked-screen text has no name | A2.1, A2.3, A2.5
+9 | As Kim, acknowledge the notification | Acknowledged; not escalated | A2.4
+10 | Send the discharge event; as Dr. Okpik write a hand-over to Kim and file the summary to primary care | Hand-over filled from the record; responsibility moves when Kim acknowledges; Dana sees the summary | E1.2, E1.3, D1.3
+11 | As Dana Wu, reconcile medications: antibiotic stopped, antidepressant continued | Community list updated; care plan medication items updated | D2.1 to D2.3
+12 | Two days before follow-up, complete the progress update in Portal view (SIM) | Update shown on the follow-up as Patient reported | F2.1, F2.2
+13 | Hold the follow-up as a virtual visit; offer the risk re-screen | Follow-up Done within 7 days; outcome recorded | F1.1, D3.2, D3.3
+14 | For a second fictional patient, make 3 unanswered follow-up attempts | Follow-up goes to Morgan Lee as "Unable to contact" | D3.4
+15 | Hand over a patient to home and community care | Home care referral created; Lena Hart added to the care team on acceptance | E1.6
+16 | Open the transitions dashboard and measures | Current transitions, overdue items and follow-up within target shown | G1.1, G2.1
+END
+# L. Traceability
+TABLE 1600,4400,3632
+Source | Point | Covered by
+RFP 8a | Follow-up care completed virtually; patient updates their record before the follow-up | F1, F2
+RFP 8b | Journey across inpatient, outpatient, residential addiction, emergency and outreach; transition to home and community care | A, B, D, E1.6
+RFP 8i | Tests, appointments, medications and protocols maintained and communicated across the journey | D2, C1.5, E1.2
+RFP 8k | Alerts to care providers | A2, D3.5
+UC3 C3 | Residential referral, acceptance letter, signature request, Medical Travel | B
+UC3 C5 | Care plan in place during treatment; progress available on return | C1.1, D1.2
+UC3 D3 to D6 | ED visit, admission notifications to the community team, medication change, summary to primary care, follow-up appointments | A2, D1 to D3
+Appendix D 4.1.16, 4.1.17 | Transition of care documentation; reassigning responsibility at hand-over | E
+END
+# M. Open questions
+TABLE 900,8732
+# | Question
+M1 | Which ADT events can the hospital information system send to Tiger today, and does it include ED registrations?
+M2 | Follow-up targets (followUpDays): confirm NWT standards after psychiatric discharge, mental health ED visits and residential treatment.
+M3 | Which residential treatment facilities (in and out of territory) does NWT use, how do they receive referrals, and what packets do they require?
+M4 | Can Tiger receive Medical Travel status electronically, or is it entered by staff?
+M5 | Should primary care be notified of mental health ED visits without consent (A2.3 sends a minimal notice)? Confirm with the NWT privacy office.
+END
