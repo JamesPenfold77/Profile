@@ -1,0 +1,230 @@
+TITLE: Mental health and outside agencies: agency directory, consent to disclose, secure exchange and disclosure log
+SUB: Product Requirements Document  |  Version 1.0  |  25 November 2026  |  Draft for review
+# Goal
+Mental health and addictions teams work safely with agencies outside health care: GNWT Justice, Education, Culture and Employment, Inclusion NWT, private mental health providers, addiction recovery facilities in and out of the territory, and community support services. Information goes out only with the patient's consent or a recorded legal authority, only the minimum needed, by a secure channel, and every disclosure is logged so the patient and the privacy office can see what went where. Information coming in from agencies lands on the right patient and reaches the right worker.
+Targets: 100% of disclosures to agencies have a consent or legal authority recorded; 0 disclosures by unsecured email; a patient's disclosure history can be produced in under 2 minutes.
+This is step 6, the last of the Mental Health PRD set for NWT EV7124 Attachment E, Section 8 (item 8h). It uses the episode, consent and masking rules of the Mental health intake and screening PRD ("Intake PRD"), the care plan PRD ("Care plan PRD"), the Mental Health Act PRD ("MHA PRD") and the Transitions PRD.
+> Legal basis: disclosure rules come from NWT privacy law for health information (the Health Information Act) and from each agency's data sharing agreement. Tiger records consent, authority and what was disclosed; it does not decide whether a disclosure is lawful. The NWT privacy office must confirm every rule marked "to confirm".
+> How to use this PRD: build every rule in sections A to G and Roles and permissions (R), load the seed data in section J, then run the demo script in section K. Every rule has a unique ID; tests and cross-references use these IDs.
+# Scope
+TABLE 4816,4816
+In scope | Out of scope
+A: agency directory: agencies, programs, contacts, channels and data sharing agreements ;; B: consent to disclose to an agency, and disclosure under a recorded legal authority ;; C: outbound disclosures: choosing the minimum content, review, secure sending, disclosure log and the patient's disclosure history ;; D: inbound information and referrals from agencies ;; E: working together: agency contacts on the care team, case conferences, attendance confirmations ;; F: patterns for each agency type ;; G: privacy, audit and reports | Any AI or machine-learning feature ;; Agencies' own systems; agencies get no access to Tiger records ;; Legal advice on whether a disclosure is lawful ;; Mandatory child protection reporting workflow (Child and family services PRD); this PRD logs the disclosure ;; Health-to-health sharing inside NWT HSS (Intake PRD F2, Transitions PRD) ;; Billing third-party payers ;; Public health reporting (Public health PRD)
+END
+# Users
+TABLE 2400,7232
+User | Does in this PRD
+Assigned worker (case worker, counsellor) | Records consent to disclose, prepares disclosures, records inbound information, works with agency contacts
+Mental health clinician, psychiatrist | Prepares and approves clinical content in disclosures (for example a court-ordered assessment report)
+Program lead | Approves disclosures that need a second person (C2.2)
+Privacy officer | Records disclosures under legal authority, manages data sharing agreements, answers patient requests for disclosure history
+Agency directory administrator | Maintains agencies, contacts and channels
+Agency contact (external) | Receives disclosures and sends information or referrals; no Tiger access
+Patient, guardian or substitute decision maker | Gives or withdraws consent; sees their disclosure history in the portal
+END
+# Roles and permissions
+## Permissions
+TABLE 2400,7232
+Permission | Covers
+View | See agency involvement, consents and disclosures for episodes in the user's scope (Intake PRD F1.1)
+Prepare | Record consent to disclose; prepare and send disclosures with consent; record inbound information
+Approve | Approve disclosures that need a second person (C2.2)
+Legal authority | Record a disclosure without consent under a legal authority (B2)
+Directory | Maintain agencies, contacts, channels and agreements
+Configure | Disclosure templates, approval rules, channels
+END
+## How would roles be set up (who can do what)
+Yes = allowed. - = not allowed and not shown (R.1).
+TABLE 2636,1166,1166,1166,1166,1166,1166
+Role | View | Prepare | Approve | Legal authority | Directory | Configure
+Assigned worker | Yes | Yes | - | - | - | -
+Mental health clinician, psychiatrist | Yes | Yes | - | - | - | -
+Program lead | Yes | Yes | Yes | - | - | -
+Privacy officer | Yes | - | Yes | Yes | Yes (agreements) | -
+Agency directory administrator | - | - | - | - | Yes | -
+Site administrator | - | - | - | - | - | Yes
+END
+## Rules
+TABLE 1000,8632
+ID | Rule
+R.1 | A permission not marked Yes is not allowed, and its buttons are hidden. If it is called anyway, return "You do not have permission to <action>." and write an audit entry. Permissions are checked on the server.
+R.2 | A disclosure, once sent, can never be changed or deleted. A disclosure sent in error is recorded as a privacy incident (G1.4) and stays in the log.
+END
+# Data
+TABLE 2000,4300,3332
+Record | Fields | Rule
+agency | agencyId, name, type (Justice \| Education \| Disability support \| Private provider \| Addiction recovery facility \| Community support \| Indigenous government or organisation \| Other), programs[], region, inTerritory, channels[], agreement {reference, from, to, allowedPurposes, allowedContent}, state | A1
+agencyContact | contactId, agencyId, name, role, phone, secureEmail, fax, verifiedAt, state | A2
+disclosureConsent | consentId, patientId, episodeId, agencyId, contactIds[], purpose, content (Attendance only \| Summary \| Specific documents \| Everything listed), documents[], from, to, givenBy (Patient \| Guardian \| SDM), how, form, state (Active \| Withdrawn \| Expired) | B1
+legalAuthority | authorityId, patientId, kind (Court order \| Subpoena or warrant \| Statutory duty \| Risk of serious harm \| Other law), reference, document, recordedBy, reviewedBy | B2
+disclosure | disclosureId, patientId, episodeId, agencyId, contactId, basis (consentId or authorityId), purpose, items[], packet, channel, preparedBy, approvedBy, sentAt, deliveryStatus, notes | C
+inboundItem | itemId, agencyId, contactId, receivedAt, channel, kind (Referral \| Report \| Request for information \| Court order \| Other), patientId, matchedBy, filedTo, task | D
+auditEntry | userId, role, time, patientId, action, details | Every view, consent change, disclosure prepare, approve, send, inbound file and report
+END
+## Config
+TABLE 2600,1800,5232
+Key | Default | Rule
+approvalRules | Second approval for: any disclosure without consent; disclosure of session notes or assessment sections; disclosure to Justice | C2.2. To confirm with the NWT privacy office
+consentDefaultMonths | 12 | Default length of a consent to disclose (B1.3)
+channels | Secure email, secure file transfer, fax to verified number, e-referral, printed and handed over | C3.1. Ordinary email is not a channel
+disclosureTemplates | Seed (J) | Attendance confirmation, treatment summary, court-ordered assessment report, school support letter, referral to private provider
+contactReverifyMonths | 12 | Agency contact details are re-verified after this many months (A2.3)
+END
+# A. Agency directory
+## A1. Agencies
+TABLE 1000,8632
+ID | Rule
+A1.1 | The directory lists each agency with type, programs, region, whether in the territory, channels it accepts and its data sharing agreement if there is one.
+A1.2 | An agreement records its reference, dates, the purposes it allows and the content it allows. A disclosure to the agency checks the agreement: a purpose or content outside it shows "Outside the data sharing agreement with <agency>" and needs Approve (C2.2).
+A1.3 | An agreement within 60 days of its end date is listed for the privacy officer. After the end date, disclosures relying on it are blocked until renewed or a consent is used instead.
+A1.4 | Agencies can be marked inactive; past disclosures stay linked.
+END
+## A2. Contacts
+TABLE 1000,8632
+ID | Rule
+A2.1 | Each agency has named contacts with role and verified channels (secure email address, fax number). Disclosures go to a named contact, never to an agency in general.
+A2.2 | A contact's channel is verified (for example a test fax confirmed by phone) before first use; the verification date and who did it are recorded.
+A2.3 | Contacts not re-verified within contactReverifyMonths show "Re-verify before sending" and cannot receive disclosures until re-verified.
+END
+# B. Basis for disclosure
+## B1. Consent to disclose
+TABLE 1000,8632
+ID | Rule
+B1.1 | From the episode, the worker records a consent to disclose: agency, named contacts, purpose, what may be shared (Attendance only, Summary, Specific documents, Everything listed), start and end dates, and who gave it (patient, guardian or substitute decision maker, following Intake PRD H1.3 and MHA PRD D3).
+B1.2 | Consent is captured on a configured consent form, signed on screen, on a tablet, verbally with a witness, or on paper and scanned. The form shows the patient exactly which agency and content they are agreeing to.
+B1.3 | Consent ends on its end date (default consentDefaultMonths) or when withdrawn. Withdrawal takes effect at once, is logged, and the agency contact can be sent a notice of withdrawal.
+B1.4 | Consent to disclose to an agency is separate from consent to share within health care (Intake PRD F2). One never implies the other.
+B1.5 | A consent can be limited by excluding items, for example "Not the addiction history" or "Not the Trauma and safety section".
+END
+## B2. Legal authority without consent
+TABLE 1000,8632
+ID | Rule
+B2.1 | A user with Legal authority records why information may be disclosed without consent: court order, subpoena or warrant, statutory duty (for example child protection), risk of serious harm, or another law, with the reference and the document.
+B2.2 | A disclosure under legal authority always needs a second approval (approvalRules) and records the minimum content needed for the stated authority.
+B2.3 | When it is safe to do so, the patient is told about a disclosure made without consent; the worker records when and how, or why the patient was not told.
+B2.4 | Risk of serious harm disclosures made urgently (for example to the RCMP) can be sent first and approved after, within 1 working day; the log shows "Approved after sending".
+END
+# C. Outbound disclosures
+## C1. Preparing a disclosure
+TABLE 1000,8632
+ID | Rule
+C1.1 | "Disclose to agency" starts from the episode: choose the agency, contact and basis (an active consent or a legal authority). Only items allowed by the basis can be chosen.
+C1.2 | A template (disclosureTemplates) proposes the content for the purpose, for example an attendance confirmation lists appointment dates and attended or not, with no clinical content.
+C1.3 | Items can be documents (an assessment summary, the care plan, a letter written for the purpose) or fields. Session notes, private notes (Care plan PRD D2) and items marked restricted are never offered unless the basis names them specifically.
+C1.4 | The preview shows exactly what will be sent, with the patient's episode alias replaced by the legal name where the agency needs it, and a header "Confidential. Disclosed by NWT HSS to <agency, contact> on <date> for <purpose>. Not to be disclosed further without consent."
+END
+## C2. Review and approval
+TABLE 1000,8632
+ID | Rule
+C2.1 | The preparer confirms "I have checked this is the minimum information needed for the purpose" before sending.
+C2.2 | Disclosures matching approvalRules wait for a second user with Approve. The approver sees the basis, purpose and preview, and approves, returns with comments or declines.
+C2.3 | Waiting approvals show on the program lead's and privacy officer's lists; after 2 working days they are flagged.
+END
+## C3. Sending and the disclosure log
+TABLE 1000,8632
+ID | Rule
+C3.1 | Sending uses only the contact's verified channels (channels). The packet is a PDF; secure email and file transfer send a link or encrypted file, never health information in the email text.
+C3.2 | Each disclosure is written to the disclosure log: patient, agency, contact, basis, purpose, items, channel, who prepared, approved and sent it, and when, with a copy of exactly what was sent.
+C3.3 | Delivery status (sent, delivered, failed) is recorded where the channel reports it. A failed send creates a task; it is never retried to another address automatically.
+C3.4 | Printed disclosures handed over in person record who received them and when.
+END
+## C4. The patient's disclosure history
+TABLE 1000,8632
+ID | Rule
+C4.1 | The episode has a "Disclosures" tab listing every disclosure, newest first, with agency, purpose, basis and date.
+C4.2 | The patient (or guardian or substitute decision maker with authority) can see their disclosure history in the portal: agency, purpose, date and what kind of information, except disclosures the privacy officer marks as not to be shown under the law (for example during an investigation), which are listed only for the privacy officer. To confirm.
+C4.3 | The privacy officer can print a patient's full disclosure history for a request under privacy law.
+END
+# D. Inbound information
+TABLE 1000,8632
+ID | Rule
+D1.1 | Information from agencies (referrals, reports, requests for information, court orders) is received through secure email, fax or e-referral into an inbound queue for the program.
+D1.2 | Inbound items are matched to a patient by health card number and date of birth, or by name and date of birth with a staff member confirming. Items that cannot be matched stay in the queue; nothing is filed by name alone.
+D1.3 | A referral from an agency creates an intake with source Justice, School or Other agency (Intake PRD A1), with the agency and contact recorded.
+D1.4 | A request for information creates a task for the assigned worker and lists the consents and authorities on file. Answering it is a disclosure (C).
+D1.5 | A court order is filed to the legal record (MHA PRD A3) and recorded as a legal authority (B2) by the privacy officer.
+D1.6 | Every inbound item records who filed it, where, and when. Inbound items from an agency with no agreement and no consent on file are flagged for the privacy officer.
+END
+# E. Working together
+TABLE 1000,8632
+ID | Rule
+E1.1 | Agency contacts can be added to the episode's care team view as external members (Care plan PRD H1.1), with the consent that allows it. They get no access to Tiger.
+E1.2 | Case conferences with agencies are recorded as session notes of type Case management with the attending agency contacts listed. The note marks which parts may be shared with the agencies that attended; sharing the note is a disclosure (C).
+E1.3 | Attendance confirmations (for example for a probation condition to attend counselling) can be set up as a recurring disclosure under one consent: monthly, listing dates attended and missed, with no clinical content. Each send is logged separately.
+E1.4 | Secure messages to agency contacts are sent from the episode through the verified channel, contain no health information beyond the basis, and are logged as disclosures.
+E1.5 | Shared plans with agencies (for example a student support plan with a school or a Community Treatment Plan with community supports, MHA PRD G2) record which agency holds which responsibility, as planned items owned by the worker on behalf of the agency.
+END
+# F. Agency patterns
+TABLE 2400,7232
+Agency type | Typical flows and rules
+GNWT Department of Justice (courts, probation, corrections) | Inbound: court-ordered assessment requests, probation referrals, court orders (D1.3, D1.5). Outbound: court-ordered assessment reports under legal authority (B2) with second approval; attendance confirmations with consent (E1.3). Never session notes unless ordered
+Education, Culture and Employment (schools, school counsellors, Income Assistance) | Inbound: school counsellor referrals for students (Intake PRD H1). Outbound: support letters and student support plan items with consent of the youth or guardian (Intake PRD H1.3); attendance or medical confirmations for Income Assistance with consent
+Inclusion NWT and disability support organisations | Support workers recorded as support people (Intake PRD B4.3) with consent; shared plans (E1.5)
+Private mental health providers (in or out of territory) | Referrals out and in, shared care with consent, treatment summaries; NIHB-funded counselling recorded as third-party coverage (Intake PRD B2.2)
+Addiction recovery facilities (in and out of territory) | Referral packets and progress reports follow the Transitions PRD (B, D1); this PRD adds the consent and disclosure log for each send
+Community support services (shelters, Indigenous governments and organisations, wellness programs) | Referrals and attendance with consent; community program partners (Groups PRD E2) receive counts only
+END
+# G. Privacy, audit and reports
+TABLE 1000,8632
+ID | Rule
+G1.1 | Agency involvement on an episode is visible only to people who can see the episode (Intake PRD F1). Masking (Intake PRD F3.1) also hides the disclosure tab from anyone outside the care team, but never from the privacy officer.
+G1.2 | Every disclosure, approval, consent change and inbound filing is logged (auditEntry) and kept for the record's retention period.
+G1.3 | Reports for the privacy officer: disclosures by agency, basis and month; disclosures without consent; approvals after sending; agreements expiring; contacts not re-verified; inbound items from agencies with no basis.
+G1.4 | A disclosure sent to the wrong agency or with the wrong content is recorded as a privacy incident linked to the disclosure: what happened, steps taken (for example asking the agency to destroy it), and whether the patient was told.
+G1.5 | Profile parity: Profile records disclosures through letters and correspondence, document delivery by fax and secure email, contact directories and consent forms built as custom forms. Tiger provides the agency directory, consent to disclose and disclosure log as built-in screens.
+END
+# I. Edge cases
+TABLE 900,3400,5332
+ID | Case | Expected behaviour
+I1 | Probation officer phones asking whether the patient attended last week | Worker checks for a consent; with "Attendance only" consent, answers and records a verbal disclosure (C3.4 style); without consent, says they cannot confirm and records the request (D1.4)
+I2 | Patient withdraws consent the day after a monthly attendance confirmation was sent | Withdrawal logged; the next recurring send is cancelled; the past send stays in the log (B1.3)
+I3 | Youth turns the age of majority with a guardian-given consent to the school | Consent is flagged "Confirm with patient as an adult" (Intake PRD H2.2); sends pause until confirmed
+I4 | Agency fax number changed | Disclosure blocked: contact needs re-verification (A2.2)
+I5 | Court order for records of a masked episode | Privacy officer records the authority (B2) and can see the masked episode for this purpose; access is logged
+I6 | Out-of-territory facility asks for the full chart | Only items within the consent can be chosen; anything else needs a new consent (C1.1)
+END
+# J. Seed data
+Fictional people and agency contacts. demoToday is 25 November 2026.
+TABLE 2600,7032
+Item | Seed
+Agencies | Yellowknife Probation Services (Justice; agreement for attendance confirmations); "Northern Heights Secondary" counsellor (Education; fictional school); Inclusion NWT Yellowknife; Northern Lights Recovery Centre (out of territory; from the Transitions PRD); "Riverside Counselling" (private provider, Edmonton)
+Contacts | Probation officer J. Holt (verified fax and secure email); school counsellor M. Ross (verified secure email, last verified 14 months ago); Riverside Counselling intake (verified secure email)
+Patients | Sage (alias Dakotah), from earlier PRDs; Jordan Hale, 26 y, on probation with a condition to attend counselling, Addictions program, worker Kim Tanaka; Taylor Beaulieu, from the intake PRD, with a school referral
+Templates | Attendance confirmation; treatment summary; court-ordered assessment report; school support letter
+END
+# K. Demo script and acceptance tests
+Run in order. Use the user picker for each step's user.
+TABLE 500,3300,4632,1200
+# | Do | Expect | Rules
+1 | As Kim, record Jordan's consent to disclose attendance only to Yellowknife Probation Services, contact J. Holt, monthly, for 12 months, signed on a tablet | Consent Active with end date; shown on the episode | B1.1 to B1.3
+2 | Set up the monthly attendance confirmation | Preview shows dates attended and missed only, with the confidential header | E1.3, C1.2, C1.4
+3 | Send it | Sent by verified secure email as an encrypted PDF; disclosure log entry with a copy | C3.1, C3.2
+4 | Try to add Jordan's latest session note to the next send | Not offered: outside the consent's content | C1.1, C1.3
+5 | Record a court order asking for an assessment report on Jordan; as privacy officer record the legal authority | Court order filed in the legal record; authority recorded | D1.5, B2.1
+6 | As Dr. Okpik, prepare the court-ordered assessment report; as Morgan Lee, approve | Second approval required and recorded; sent; log shows basis Court order | B2.2, C2.2
+7 | As Kim, record Jordan withdrawing consent | Consent Withdrawn; the next monthly send is cancelled; notice of withdrawal offered | B1.3, I2
+8 | For Taylor, try to send a school support letter to M. Ross | Blocked: contact needs re-verification | A2.3
+9 | Re-verify the contact; record the consent (guardian-given, Taylor capable and agreeing); send | Sent; log entry | A2.2, B1.1, C3.2
+10 | Receive a referral by secure email from Riverside Counselling for Sage | Matched by health card and date of birth; intake created with source Other agency | D1.2, D1.3
+11 | In Portal view (SIM) as Jordan, open Disclosures | Attendance confirmations and the court-ordered report listed with agency, purpose and date | C4.2
+12 | Send a disclosure to the wrong contact (demo), then record the privacy incident | Incident linked to the disclosure; listed in the privacy officer's report | G1.4, G1.3
+13 | As privacy officer, run disclosures by agency and basis for November | Report shows each disclosure and the one without consent | G1.3
+END
+# L. Traceability
+TABLE 1600,4400,3632
+Source | Point | Covered by
+RFP 8h | Securely coordinate with agencies outside health care: Justice, ECE, Inclusion NWT, private mental health providers, addiction recovery facilities in and out of territory, community support services | A to F
+RFP 8n, 8o | Privacy within care settings; information made inaccessible where required | B1.5, C1.3, G1.1
+RFP 8p | Parent or legal guardian | B1.1 (who gave consent), I3
+UC3 C3 to C5 | Residential treatment facility out of territory | F (Addiction recovery facilities) with the Transitions PRD
+UC3 E2 | Masked care plan kept from the adoption process | G1.1, I5
+END
+# M. Open questions
+TABLE 900,8732
+# | Question
+M1 | Which data sharing agreements exist today between NWT HSS and Justice, ECE, Inclusion NWT and other agencies, and what do they allow?
+M2 | Approval rules (approvalRules): which disclosures need a second person? Confirm with the NWT privacy office.
+M3 | Does NWT privacy law require a disclosure log available to the patient, and are there disclosures that must not be shown to the patient (C4.2)?
+M4 | Which channels do agencies accept today (secure email system, fax), and is there a GNWT secure file transfer service Tiger should use?
+M5 | Court-ordered assessments: who in NWT HSS signs the report, and is there a standard template?
+END

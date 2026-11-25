@@ -12,6 +12,7 @@ Plain-text sources for the Tiger PRDs in the folder above, and the script that b
 | `mental-health-groups-and-community-programs.txt` | `PRD- Tiger_ Mental health groups and community programs v1.0.docx` |
 | `mental-health-act.txt` | `PRD- Tiger_ Mental Health Act v1.0.docx` |
 | `mental-health-transitions.txt` | `PRD- Tiger_ Mental health transitions of care v1.0.docx` |
+| `mental-health-outside-agencies.txt` | `PRD- Tiger_ Mental health and outside agencies v1.0.docx` |
 | `clinic-testing-nwt-coverage-review.txt` | `PRD- Tiger_ Clinic testing v1.0 - NWT coverage review.docx` |
 
 ## Edit and rebuild
