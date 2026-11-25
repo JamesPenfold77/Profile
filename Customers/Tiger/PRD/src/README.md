@@ -9,6 +9,7 @@ Plain-text sources for the Tiger PRDs in the folder above, and the script that b
 | `results-inbox-and-review.txt` | `PRD- Tiger_ Results inbox and review v1.0.docx` |
 | `mental-health-intake-and-screening.txt` | `PRD- Tiger_ Mental health intake and screening v1.0.docx` |
 | `mental-health-assessment-and-care-plan.txt` | `PRD- Tiger_ Mental health assessment and care plan v1.0.docx` |
+| `mental-health-groups-and-community-programs.txt` | `PRD- Tiger_ Mental health groups and community programs v1.0.docx` |
 | `clinic-testing-nwt-coverage-review.txt` | `PRD- Tiger_ Clinic testing v1.0 - NWT coverage review.docx` |
 
 ## Edit and rebuild
