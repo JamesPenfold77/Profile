@@ -20,6 +20,8 @@ Reusable knowledge documents capturing hard-won lessons from Profile EMR develop
 
 - **[dex-reporting](dex-reporting/SKILL.md)** — Generating the DSS Data Exchange (DEX) upload XML from Profile (DEXREPORT / DEXLOADORG macros) and diagnosing DEX rejections: XSD sequence order, OrganisationData.xml requirement codes, common errors and fixes, PHI-safe anonymised output.
 
+- **[hl7-results-import](hl7-results-import/SKILL.md)** — Writing HL7 v2 ORU^R01 result files that Profile's PathWest importer accepts and matches (MSH-4, CR-only segments, unique OBR-3), the patient- and provider-matching rules (no space in the first name, Receiving Provider by surname, Reference Code), importing from a form macro with `Hl7File2Cdo`, and reading results back for dashboards.
+
 - **[profile-integration-design](profile-integration-design/SKILL.md)** — Integration design patterns for Profile (server-side vs. macro-based options, JIRA IDEA structure, etc.)
 
 ### Documentation

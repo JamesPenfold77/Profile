@@ -335,6 +335,7 @@ The unnamed `TPage` wrapper between `aNoteBook` and `Page_1` is mandatory — om
 | `TICDOBevel`, `TICDOShape` | Decorative | |
 | `TICDOButton` | Action button | |
 | `TICDOComboBox`, `TICDOListControl` | Selection inputs | |
+| `TICDOWebBrowser` | Embedded IE page (e.g. an HTML clinical view on a form tab) | `Html` (the page source as a DFM string). See the **ih-edit-jfa-forms** skill, "Embedding an HTML view on a form tab". Confirmed working 30-Oct-26. |
 
 **Common traps**:
 - `TICDODateEdit` does NOT exist. Date inputs are `TICDOEdit` with the EditType/EditKind/ShowButton flags above.
@@ -464,7 +465,7 @@ existing form unasked. It isn't always appropriate:
 
 **Reference implementations** — copy their DFM blocks rather than reinventing them:
 
-- `Profile/Customers/QCG/Form Template - Demographic Information.jfa` (V 1.0.7 JP): header bar,
+- `Profile/Customers/QCG/Form Template - Demographic Information V*.jfa` (V 1.0.7 JP): header bar,
   section cards, rounded buttons, difference highlighting. A wide review/compare layout.
 - `Profile/Customers/Hauora Waikato/Way Back Phone Client V1.5.6.jfa` (Oct 2026): a small
   data-entry form. Adds rounded input frames, a header icon glyph, a white secondary button,
@@ -480,8 +481,9 @@ existing form unasked. It isn't always appropriate:
 | Font | Root form `Font.Name = 'Segoe UI'`, `Font.Height = -12`, plus `Font.Charset`, `Font.Color` and `Font.Style`. Every control with `ParentFont = False` must also get `Font.Name` and `Font.Height`, or it falls back to the old default. Use `'Segoe UI Semibold'` for headings and button text. |
 | Header bar | A full-width `TICDOShape` (`FillColor` = `BorderColor` = `$00EB6325`, i.e. #2563EB, Height 44) at the top. The title label sits on it with `ParentColor = False`, `Color = $00EB6325`, `Font.Color = clWhite`, `Font.Height = -20`, Semibold. |
 | Section cards | A `TICDOShape` with `Shape = stRoundRect`, `FillColor = clWhite`, `BorderColor = $00E2DDD9` (#D9DDE2). Each card has a blue Semibold heading label, then rows 22 px apart. Gap of 12 px between cards. |
-| Rounded button | Three controls, **each with the same `OnMClick`**: a `TICDOShape` (`stRoundRect`, blue, Height 28); an icon `TICDOLabel` (`Font.Name = 'Segoe MDL2 Assets'`, `Caption = #<glyph>`, e.g. `#59194` = U+E73A checklist, `#59214` = U+E74E save); and a text `TICDOLabel`. Both labels have `ParentColor = False`, `Color = $00EB6325`, white Semibold font, `AutoSize = False`. Use plain ASCII captions plus `#NNNNN` for glyphs; don't put raw non-ASCII in the DFM. |
+| Rounded button | Three controls, **each with the same `OnMClick`**: a `TICDOShape` (`stRoundRect`, blue, Height 28); an icon `TICDOLabel` (`Font.Name = 'Segoe MDL2 Assets'`, `Caption = #<glyph>`, e.g. `#59194` = U+E73A checklist, `#59214` = U+E74E save); and a text `TICDOLabel`. Both labels have `ParentColor = False`, `Color = $00EB6325`, white Semibold font, `AutoSize = False`. Use plain ASCII captions plus `#NNNNN` for glyphs; don't put raw non-ASCII in the DFM. Give **all three parts `VisibleWhenPrint = False`**, or the button prints as a blue box. A real `TICDOButton` defaults to not printing; shapes and labels don't. |
 | Secondary button | Same three controls as the rounded button, but `FillColor = clWhite`, `BorderColor = $00E2DDD9`, labels `Color = clWhite`, text `Font.Color = $00404040`. Use it for Cancel next to a blue OK. Glyphs: `#59214` (U+E74E save) for OK, `#59153` (U+E711 cancel) for Cancel. |
+| Glyph codes | `Caption = #NNNNN` is **decimal**: U+E8AB (switch arrows) is `#59563`, not `#59403` (that's U+E80B, a phone). Convert with `int('E8AB', 16)` and render the candidates with Pillow and `segmdl2.ttf` before choosing. |
 | Header icon | A `TICDOLabel` on the header bar with `Font.Name = 'Segoe MDL2 Assets'`, `Font.Height = -18`, white, `ParentColor = False`, `Color = $00EB6325`, `AutoSize = False`, e.g. `#59159` (U+E717 phone). Replace small grey icon `TICDOImage`s with a glyph like this: a JPEG/PNG with a light background shows as a box on the blue bar. Put the title label 30 px further right. |
 | Rounded input frame | Set the `TICDOEdit`/`TICDOMemo` to `BorderStyle = bsNone`, `Color = clWhite`, then put a `TICDOShape` (`stRoundRect`, `FillColor = clWhite`, `BorderColor = $00AFA39C` i.e. #9CA3AF, slightly darker than card borders) **behind** it, 5 px bigger left/top and about 4 px right/bottom. Name frames `shpFrm<Field>`. For a single-line edit: frame Height 25, edit Height 17, edit Top = frame Top + 4. Works for lookup (`edtyLookup`) and date edits — their button draws inside the frame. Not for radio buttons and checkboxes (they draw their own marks). |
 | Field labels (option) | Default is bold Segoe UI -12 black (`Font.Style = [fsBold]`). Alternative the Way Back form uses: the section-heading style without bold — `Font.Name = 'Segoe UI Semibold'`, `Font.Height = -13`, `Font.Color = $00EB6325`, Height 17, Top 1 px above the old row Top. Measure caption widths (e.g. with Pillow and `seguisb.ttf` at 13 px) so the longest label ends before the input column. |
@@ -510,6 +512,9 @@ existing form unasked. It isn't always appropriate:
 - **`TShape` has no radius property.** VCL draws `stRoundRect` with a corner ellipse
   `min(Width, Height) div 4` wide, so the radius is about 1/8 of the shorter side. Cards and
   big memos look clearly rounded; a 25 px input frame only gets about 3 px corners.
+  The other way round, a **tall card** (e.g. 470 px around a list view) gets ~60 px corners
+  that cut into its heading and the control inside: use `Shape = stRectangle` for cards
+  taller than ~200 px (QCG Web Forms to Process, 03-Nov-26).
 - **A windowed control always draws over a frame.** Any edit/memo that overlaps another field's
   frame hides part of that frame's border (e.g. a borderless Case edit 1 px into the Contact
   details frame below it). Keep every windowed control either fully inside its own frame or
@@ -539,6 +544,25 @@ existing form unasked. It isn't always appropriate:
     contents, windowed controls crossing a frame, frames with no edit inside, and
     `Controls_("x")`/`OnMClick` references to controls or macros that don't exist. It relies on
     the `shpSec*` / `shpFrm*` / `shpHeader` / `shp<Button>` + `lbl<Button>[Icon]` naming above.
+  - **Both tools flatten every notebook page onto one canvas.** On a multi-tab form the preview
+    draws all pages on top of each other, and the check reports "overlap" / "not inside exactly
+    one card" for any page-1 control that sits under a page-2 control. Ignore pairs where the
+    two controls are on different pages; only same-page problems are real.
+  - **Both tools only find a `100502` form row.** A contact entry form (CEF) uses class `100737`,
+    and both tools stop with "no 100502 form-definition row found". Run them on a temp copy with
+    that row's class changed to `100502`. The preview also reads the page colour only from a
+    panel named `Page_1` and takes the first `Color =` line in a block. A CEF page panel (e.g.
+    `NDIS_CEF`) therefore previews grey, and a `TICDORichEdit` previews black (its nested
+    `CustomURLs` items set `Color = clWindowText`). Rename the panel in the temp copy, and put
+    the rich edit's own `Color` line before `CustomURLs`. Seen on Vic Pol ASP Assessment V1.0.1,
+    30-Oct-26.
+- **Keep cards short.** A card's corner radius is about 1/8 of its shorter side, so a 400 px
+  tall card gets ~50 px corners that cut into text near its edges. On long text forms use one
+  card per section (Vic Pol Client Consent V1.2.2, 03-Nov-26).
+- `jfa_preview.py` only draws single-line `Caption = '...'` values. Multi-line (`Caption =` then
+  `'...' +` lines) and `#NNNN` captions draw blank, so paragraph-heavy forms look empty.
+- Mutually exclusive control groups that share one area (shown/hidden by a macro) are reported
+  as overlaps. Preview each group on a copy with the other group's objects removed.
 - Run the layout check on the old, unstyled version too as a negative control — it should
   report problems.
 - Long bold captions (about 28+ characters at 9pt Segoe UI Semibold) can run into a value

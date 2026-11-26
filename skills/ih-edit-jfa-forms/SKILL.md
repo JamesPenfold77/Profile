@@ -115,7 +115,7 @@ normal to find controls (`object cbBillable2: TICDOCheckBox ... end`) and macros
   section cards, rounded icon buttons and orange difference highlighting.
   - It's documented in the **jfa-format** skill (`Profile/skills/jfa-format/SKILL.md`,
     "Optional modern form style").
-  - The reference form is `Profile/Customers/QCG/Form Template - Demographic Information.jfa`.
+  - The reference form is `Profile/Customers/QCG/Form Template - Demographic Information V*.jfa`.
   - Ask before using it, because it isn't always appropriate (printed forms, paper-replica
     consent forms, forms that must match a customer's set).
   - A second, smaller reference is `Profile/Customers/Hauora Waikato/Way Back Phone Client
@@ -276,6 +276,24 @@ the form edge (e.g. `14`), `Top` near the bottom of the client area, `Anchors =
 [akLeft, akBottom]` with `AnchorBottom = True` so it stays bottom-left if the form is
 resized. Seed its `Caption` as `V 1.0.1 Claude ddmmyyyy` (starting the human owner at
 `1.0` since there's no prior version to increment from).
+
+### 6a. After import: the old form can still appear (template cache)
+
+Seen 30-Oct-26 on the Vic Pol ASP contact entry form: Design view showed the new layout, but a
+new Encounter still opened the old one. Source:
+- **Import updates in place.** `UBJaffaImport.pas` finds the existing form by name + folder
+  (`GetObs_AsCDOForm`) and updates it with `Trans.MakeEditableSameVersion`, so the form's
+  `Version` doesn't change.
+- **The template cache only reloads on a version change.** Forms opened for encounters and
+  contacts come through `GetCDOFormTemplate` (`UBCDO_Obs.pas`), which caches the form stream
+  per client. The server (`GetCDOFormTemplateImpl`) only sends a new stream when the client's
+  cached version differs from `aForm.Version`.
+- **Design view doesn't use that cache**, so it shows the new form.
+
+Tell the user after every form import: close and reopen Profile on each workstation that had
+already opened the form. A fresh client has no cached copy, so the server sends the current
+form. Confirmed: a restart fixed it for the ASP form on 30-Oct-26. Saving the form once in the designer should also bump the version for everyone, but that
+hasn't been confirmed.
 
 ### 7. Tell the user to verify in the real designer
 
@@ -515,6 +533,97 @@ The folder is the `100503` context row's NM attribute (field [9]), e.g. `"NM=Way
 `"NM=Triage Forms"`. Keep the double quotes when the name has a space. Leave the form-def row's
 `FD=` id alone; it points at that row's id, not its name.
 
+### Embedding an HTML view on a form tab (`TICDOWebBrowser`)
+
+Confirmed working in Profile (Vic Pol `Form Template - Custodial Care Record V1.0.1.jfa`,
+30-Oct-26): tab 2 shows the same `CustodialHistory` output as the Custodial History HTML view.
+Source: `Profile/Client/Business/CDO/UBCDOVisualControl.pas` (`TICDOWebBrowser`).
+
+- Put the page source in the published `Html` property, as an ordinary wrapped DFM string:
+  ```
+  object wbCustodialHistory: TICDOWebBrowser
+    Left = 16
+    Top = 56
+    Width = 968
+    Height = 610
+    TabOrder = 0
+    Html = 
+      '<html>'#13#10'<head>'#13#10 +
+      '<meta http-equiv="X-UA-Compatible" content="IE=9">'#13#10 +
+      '<script type="text/vbscript" src="profile://standard/clini' +
+      'cal views/script.vbs"></script>'#13#10 +
+      '<link rel="stylesheet" href="profile://standard/clinical v' +
+      'iews/style.css" type="text/css">'#13#10'</head>'#13#10 +
+      '<body style="background:#FFFFFF;margin:0 4px;">'#13#10 +
+      '<script type="text/vbscript">'#13#10 +
+      '  CustodialHistory "Custodial History"'#13#10'</script>'#13#10 +
+      '</body>'#13#10'</html>'
+    AnchorRight = True
+    AnchorBottom = True
+  end
+  ```
+  Use double quotes in the HTML so you don't have to double `'` in the Pascal string.
+- When the form is shown, `OnFormShowed` saves `Html` to a temp `p.htm` and navigates to it.
+  Absolute `profile://standard/clinical views/...` URLs for the shared script and stylesheet
+  still load from that local page, and so do the subs in the HTML views' shared script.
+- `window.external` is an `ISWebBrowser` (`USWebBrowserFactory.FindBrowserContext`) that has
+  `ForcedPatientID`/`ForcedCaseID` set from the form. So `window.external.profile` and
+  `Profile.Patient` in the page give **the form's patient**, the same as in an HTML view.
+- No preprocessing runs: there's no `running="server"` step as in HTML Views Setup, so the
+  VBScript runs in IE. Keep `X-UA-Compatible` at `IE=9` (or another mode at or below IE10)
+  so VBScript still runs.
+- The macro layer can't change `Html`. `Form.Controls_()` on the browser returns a generic
+  `ISControl`, so the page has to fetch its own data through `window.external.profile`.
+- `ValidateOnSave` calls a JavaScript `IhValidate()` in the page if one exists, and blocks the
+  save with whatever non-empty string it returns.
+
+- **A whole dashboard can live in the page.** Example: Vic Pol
+  `Form Template - Melbourne CBD Dashboard V1.0.0.jfa`, built by a script from
+  `Melbourne CBD Dashboard.htm` (untested in Profile, 30-Oct-26).
+  - The page's VBScript calls `window.external.profile` for org nodes, patient groups and
+    patients, and builds the select and table with `innerHTML`.
+  - In IE, `innerHTML` is read-only on `<table>`, so set it on a wrapping `<div>`.
+  - Inline handlers need `language="vbscript"`.
+  - Use `window.setTimeout "Sub", 20, "VBScript"` so a "Loading..." message paints first.
+  - Test it with `cscript` by stubbing `window`/`document`. Don't name a stub class
+    `Filter`: it clashes with the built-in function and gives "Name redefined".
+  - Keep the page ASCII with no `'` (no VBScript comments), so the DFM string needs no
+    doubling.
+  - Second example: PCOT `Form Template - PoCT Dashboard V1.0.0.jfa`, built by
+    `Profile/Customers/PCOT/src/build_dashboard.py` from `src/dashboard/PoCT Dashboard.htm`
+    (untested in Profile, 06-Nov-26). It shows tests per assay and QC/EQA traffic lights per
+    clinic.
+    - The page reads results itself with
+      `window.external.profile.CreateCDOTransactionFilter` (`.Group = 2` for pathology),
+      then `aPatient.LoadCDOTransactions(filter)`. The global `CreateCDOTransactionFilter`
+      only exists in the macro engine, not in IE.
+    - It also uses `LoadProviders(3)`, `LoadOrgMemberByPOS`/`LoadOrgMember`,
+      `LoadPatientByFilenum` and `ProfileInternal.LoadPatientsByPos`.
+    - `verify_dashboard.py` runs the page script under cscript, with stubs for
+      `window`/`document`/`profile` fed from the real generated HL7 files. It writes the
+      rendered HTML so you can look at it in a browser.
+    - Check that verifier's output for `FAIL` lines; don't just count the `ok` ones. A
+      changed table cell class silently broke a regex there.
+    - A `<td>` that holds only a bar `<div>` collapses to nothing in an auto-width table.
+      Give it a width (e.g. `td.bc { width: 40%; }`).
+- **Building new modern forms by script.** The PCOT builders (`build_test_order.py`,
+  `build_qc_order.py`, `build_dashboard.py`) clone the QCG `Web Forms to Process` template.
+  They keep its root properties and its 16 boilerplate `Macros.Strings` items, and generate
+  the `Page_1` controls, the field rows and the macros. `build_test_order.py` holds the shared
+  helpers (shape, label, button, edit, combo, `pascal_item`, `jencode`); the others import it
+  and set `b.HRI` to their own ids. Give each form its own id range (PCOT: 9094xx test
+  order, 9095xx CEF, 9096xx QC order, 9097xx dashboard). The template-leftover check
+  (`'QCG' not in dfm`) also trips on your own names, e.g. a variable `iQCG`.
+
+### Filling a combo with Point of Service names
+
+`Profile.LoadProviders(3)` returns the POSes. The category is `TProviderCategory`: 1 = practice,
+2 = provider, 3 = POS, 4 = user, 100 = all. Fill the combo from each item's `.FullName` in the
+Preload macro, using `Items.Clear` / `Items.IndexOf` / `Items.Add` (all on `ISItems`). Give the
+combo `Style = csDropDownList` and `Sorted = True` in the DFM. Before clearing, save the
+control's `.Text`. If that saved value is no longer in the list, add it back, so a reopened
+record keeps its location. Used in the Custodial Care Record form above.
+
 ### One-shot checkbox actions
 
 A checkbox `OnMClick` fires on every click, including unticking. If an action must happen once
@@ -533,3 +642,16 @@ new field** — a made-up number could collide with an unrelated real field in t
 If a new persisted field is needed, tell the user it requires a real HRI registered through
 their normal Profile admin/field-dictionary process, and leave the property unset until they
 supply one.
+
+**Linking controls to field rows the user created.** An export can contain field rows (e.g.
+`100511 21316 ... NM=Location`) that have no `TI=`, while the DFM controls have no `HRI`. The
+controls are then not bound to those rows. To link them, add `HRI = <row id>` to each control
+and `,TI=<row id>` to the row's NM attributes. That is the same pairing a working form uses
+(Custodial Care Record: `HRI = 20965` with `TI=20965`). The ids are the user's own rows, so
+nothing is invented.
+- On import, `TI` becomes the row's template item id. A row without `TI` gets its own code
+  instead (`UBJaffaImport.pas`, "Fix template ID").
+- A DFM `HRI` is relinked by matching the template item id, then the concept.
+- Example: Vic Pol `Form Template - Custodial Incident V1.0.1.jfa`, built with a script that
+  adds the `HRI`/`TI` pairs and checks every field row is linked to exactly one control.
+  Untested in Profile, 03-Nov-26.

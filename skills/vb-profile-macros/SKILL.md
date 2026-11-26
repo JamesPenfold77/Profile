@@ -186,6 +186,27 @@ Always use `Profile.` factory methods rather than `CreateObject("Profile.xxx")`.
 | Log window for a long-running macro | `Profile.CreateOutputWindow` → `.AddText aLine` |
 | Modal progress bar | `Profile.CreateModalProcessDisplay(False)` → `.ProcessName`, `.MaxValue`, `.Position`, `.Caption`, `.AllowCancel` |
 | Registry Key values on a Provider/POS or Patient | `aObj.GetRegistryKeysByCode("KEYCODE")` → `.Count`, `.Item(0).KeyValue` |
+| Open a CDO form for a patient (e.g. from a form button) | `Profile.OpenFormByPath(Form.PatientId, "Folder\Form Name", True, False)` — path is the form-template folder chain + form name, `\`-separated, case-insensitive; raises if not found (wrap in `On Error Resume Next`). Untested in Profile, added 03-Nov-26 (Vic Pol Custodial Care Record Consent button) |
+| List providers by category (e.g. all POSes) | `Profile.LoadProviders(3)` → `.Count`, `.Item(i).FullName` / `.ID` / `.Code`. Category 1 = practice, 2 = provider, 3 = POS, 4 = user, 100 = all (confirmed 30-Oct-26, Custodial Care Record form; confirmed again 05-Nov-26 by PCOT QCPATIENTS) |
+| Find a patient by clinic record no (FileNum) | `Profile.LoadPatientByFilenum(aCode)` → patient or Nothing (wrap in `On Error Resume Next`; also check `.ID > 0`). Confirmed 05-Nov-26 (PCOT QCPATIENTS v1.2 found and updated existing QC patients instead of duplicating them). Non-numeric record nos such as `QC-NSW1` work |
+| The user's current POS | `Profile.CurrentPOSId` → POS provider ID (0 if none); `Profile.LoadProviderById(id).Code`. From source (`UBUtils.CurrentPosID`); untested in Profile (PCOT QCORDER launcher, 05-Nov-26) |
+| Patients whose POS is a given POS | `Profile.ProfileInternal.LoadPatientsByPos(aPosID)` → ISPatients (`.Count`, `.Item(i)`); SQL `PTNT_POSID = :POS`. From source. **Gave no patients** when called from the PCOT dashboard page on 06-Nov-26 (patients with Organisation POS set): either it can't be reached from IE, or `PTNT_POSID` is not Organisation POS. To group patients by Organisation POS, walk a patient group and read `aPatient.OrganisationPOS` (the POS code) instead |
+| Create a new patient | `Set aPat = Profile.NewPatient`, set `PatientType = 1`, names, `Sex`, `DOB`, `FileNum`, `SourceRef`, `Status`, then `aPat.Save`; set `OrganisationID` / `OrganisationPOS` / `PracticeDrCode` after that first save and save again. Confirmed 05-Nov-26 (PCOT QCPATIENTS, `Profile/Customers/PCOT/src/QCPATIENTS.vbs`) |
+
+**Checking a COM name before using it.** The Profile source is at
+`E:\Github\Intrahealth-Source\Profile\Profile`. The scripting type library is
+`Common/Infrastructure/Scripting/IHProfBL.ridl`: find the `interface ISxxx: IDispatch` that
+owns a method (e.g. `ISProfile`, `ISPatient`) and its enums. The implementations are in
+`USProfileEx.pas` (`TSProfile.*`) and the other `US*.pas` files. Look things up there
+rather than guessing a property name.
+
+**HTML clinical views use a different script.** The VBScript shared by HTML views
+(`profile://standard/clinical views/script.vbs`, e.g. Vic Pol `Script.vbs.txt`) runs in IE's
+page, not the macro engine. It gets `Profile` from `window.external.profile`, writes output
+with `document.write`, and builds an HTML view as a Sub called from the page, e.g.
+`CustodialHistory "Custodial History"`. You can test a new Sub there under `cscript` by
+replacing `document` and `Patient` with small stub classes. The same Sub can also run on a
+form tab: see "Embedding an HTML view on a form tab" in the **ih-edit-jfa-forms** skill.
 
 **IMPORTANT — two different LoadProvider methods:**
 
@@ -230,6 +251,62 @@ If iResp = 6 Then   ' vbYes
   On Error GoTo 0
 End If
 ```
+
+### Adding Organisation Structure nodes and POSes
+
+`ISOrgMember` is read-only and `ISProvider.Category` can't be set, so a macro
+writes Jaffa lines and imports them with `JaffaImportByPath`. Examples:
+`Profile/Customers/Vic Pol/ADDORGBU.vbs` and `ADDORGPOS.vbs`.
+- **Business Unit**: one `ORST` line (v2, 18 fields). Name at [2], SubType
+  `BUNIT` at [3], ParentSubType `$ROOT$` at [5] for the root, SubTypeSysId
+  `2031616` at [10]. An existing node is found by SubType + Name, so
+  re-running adds no duplicate. Confirmed working 30-Oct-26 (ADDORGBU).
+- **POS under a Business Unit**: `PPPU` line (v7, 97 fields). Category `POS`
+  at [2], Code (max 15) at [3], FullName at [4], Parent (Business Unit name) at
+  [37], DoNotUpdate `T` at [48]. Only a NEW POS is placed. If Parent isn't
+  found, the POS goes under the root. Untested in Profile (ADDORGPOS 1.0).
+- **Any node under another node** (ADDORGPOS 2.0, `Profile/Customers/PCOT/src/ADDORGPOS.vbs`,
+  untested in Profile): ORST Parent (parent's Name) at [4], ParentSubType at
+  [5], ParentSubTypeSysId at [11]. SysIds (`UBSystemShortCodes.pas`): BUNIT
+  2031616, DIVISION 2031617, PRACTICE (root) 2031618, UNIT 2031619, POS
+  2031621. ORST import re-parents a node it finds, so skip existing nodes.
+  PPPU import looks Parent up as a **BUNIT only**, so a POS can't go directly
+  under a Division. Import one ORST file per tree level, parents first.
+- File picker: `Profile.CreateOpenDialog` → `.Title`, `.Filter`
+  (`"Excel (*.xlsm)|*.xlsm"`), `.FileName`, `.Execute` (True if chosen).
+- Read back with `Profile.LoadOrgMembersByNameAndSubTypeCode(name, "BUNIT")`
+  and `Profile.LoadOrgMemberByPOS(posID).ParentID`.
+- **Is a POS under a given node?** Take `LoadOrgMemberByPOS(posID).ParentID`, then walk up
+  with `Profile.LoadOrgMember(id)` (`.Name`, `.ParentID`, `.SubTypeCode`) until the name
+  matches or the ID is 0. Cap the depth at about 20. PCOT QCPATIENTS v1.1+ (`IsUnderNode`)
+  uses this to pick only the POSes under "_Point-of-Care Head Quarters". It ran in Profile on
+  05-Nov-26 and created the QC patients for those clinics, but the skip list wasn't
+  reviewed. The node
+  directly above a POS is what `aPatient.OrganisationID` takes, and `OrganisationPOS` takes
+  the POS Code.
+- **Patient's Organisation / Organisation POS** (Alter Patient window):
+  `aPatient.OrganisationID = <org node ID>` and
+  `aPatient.OrganisationPOS = "<POS Code>"` (takes the code, not the ID),
+  then `aPatient.Save`. Example: `ASSIGNORGPOS.vbs` (untested in Profile).
+
+### Print variable macros
+
+When no built-in print variable exists, write a macro that sets
+`Profile.Variable("PrintVariable").Value = <text>` (the user's stated
+convention). Read the current patient with `Profile.Patient`. There is no
+print variable for the patient's Organisation POS. `Letter.Patient.Organisation`
+covers only the Organisation node, so use macro `ORGPOSNAME`
+(`Profile/Customers/Vic Pol/ORGPOSNAME.vbs`, untested in Profile).
+
+### Patient Groups
+
+`Set aFilter = Profile.CreateProfilePatientGroupFilter`, set
+`.PatientGroupName` and `.PatientGroupNameCompareOperation = 1` (equal), then
+`Profile.LoadProfilePatientGroupsByFilter(aFilter)` returns an ISList
+(`.Count`, `.Item(i)`). The filter's defaults are all group types and all
+statuses. Read members with `aGroup.PatientId(i)`, which returns 0 past the
+end. Collect all IDs before changing patients, because a dynamic group's
+membership can change as you save.
 
 ### The SHTC (Shortcode) record layout, per the Jaffa Specification
 
@@ -1885,11 +1962,57 @@ Next  'i
 - Inside a form macro the current form's transaction is the global
   `CDOTransaction` object, so `CDOTransaction.Observations` works the same way.
 
+### Form templates and a patient's saved forms (confirmed 20-Nov-26, FORMPROBE 1.0)
+
+Test macro: `Profile/Customers/General/FormReport/src/FORMPROBE.vbs`.
+- `Set aLoader = Profile.CreateCdoFormTemplateLoader`, set `.Name = "K-10 Assessment"` and
+  `.TemplateTypes = 3` (1 Base + 2 CEF; 4 List, 8 HTML), then `.Load` returns an ISCollection
+  of template HRCs. You can walk a template HRC exactly like a saved form (`Count`, `Item(j)`,
+  `IsHRI`, `AsHRC`, `TermsetCode`, `ConceptCode`, `TypeID`). Template root TypeID is 100502,
+  groups 100501.
+- `Profile.FindCDO_FormsByEHCR(pt.EHCRID, 0, False)` returns the patient's saved forms
+  (`.Item(i).AsHRC`). They don't come back in date order. Unanswered items are still saved,
+  with value "", so a saved form has the same items as its template.
+- **Matching a saved form to its template.** The saved form's root has its template's Name
+  and Termset:Concept. **Several templates can share one form concept**, e.g. a template copied
+  from another: "NDIS CEF" and "NDIS Mileage Claim CEF" are both {IH:zZ.5I1} (confirmed by the
+  user 20-Nov-26). Only the Name tells them apart, so a concept-only match mixes their forms.
+  Rules:
+  - Load all templates (`.Name = ""`) and count how many have the chosen form's concept.
+  - If several do, match on name **and** concept.
+  - If only one does, a concept match is safe, and it still finds forms saved before the
+    template was renamed.
+  - If the concept is blank or `UNKNOWN` (as on the CEF "WDHB Encounter-Contact Form"), match
+    on name only.
+  - No template ID is exposed on a saved form. `TermCode` (Term zZ.5I2) hasn't been checked
+    as a way to tell copied templates apart.
+- **A concept is not a unique field key.** Within one template, several items can share a
+  concept (NDIS CEF: 5 items on IH:ZZ.4OD, 2 on IH:IHAF0241). Key fields by group path +
+  name.
+- Root `TypeID`: 100502 for a Base form (K-10), 100737 for a CEF (NDIS). Groups are 100501.
+- Values are stored as display text: combo placeholder text ("-- Select Support Item --"),
+  "$0", "FALSE". An Annotation item (TypeID 100512) holds raw RTF.
+- `aIncompleted = True` returned a *different, smaller* set (1 of 3, 4 of 28), so it doesn't
+  add incomplete forms to the others. Check this before you rely on it.
+- Values: `aObs.AsHRI.Content.GetValueAsString` worked for every item (text, date, numeric,
+  provider).
+- Dates: `HRC.DisplayDate`, `GetCreatedOn`, `GetDTModified` and `ParentTrans.DisplayDate` /
+  `CreatedOn` / `ModifiedOn` / `IsDeleted` / `IsSigned` / `CaseID` all work. On forms that
+  weren't back-dated, DisplayDate was the same as CreatedOn. `ParentTrans.ModifiedOn` moves
+  forward when the form is edited later, but `HRC.GetDTModified` doesn't.
+- `Profile.CDOFormUtils.LoadTemplate(templateHRC.ID)` fails ("cannot load form template or its
+  type is not supported"). The HRC ID is not a template form ID.
+
+**Don't close a macro's output window while the macro is running.** `CreateOutputWindow`
+returns a wrapper around a form. If the user closes the window (for example while a MsgBox or
+InputBox prompt is up), the next `.AddText` raises an access violation in Profile.exe.
+Create the window after the prompts, or warn the user.
+
 ---
 
 ## 18. Profile Type Library — Updating a patient's demographics
 
-Working example: the QCG `Form Template - Demographic Information.jfa`, macro
+Working example: the QCG `Form Template - Demographic Information V*.jfa`, macro
 `OnbtnUpdateClientMClick`. All names below are from `IHProfBL.ridl` `ISPatient`
 and the `USPatient.pas` / `USAddress.pas` / `USPatientCard.pas` setters.
 
@@ -1897,12 +2020,41 @@ and the `USPatient.pas` / `USAddress.pas` / `USPatientCard.pas` setters.
   `On Error Resume Next` and check `Err`). Save fires patient-save macros.
   `Profile.Patient` is its own cached object, separate from an open Patient
   Details window.
+- **Patient Registry keys** (`aPatient.AddRegistryKey(code, value)`,
+  `GetRegistryKeysByCode(code)` -> `.Count`, `.Item(i).KeyValue`): the code must
+  exist as a Registry Key shortcode (else `AddRegistryKey` returns `Nothing`; it
+  also returns `Nothing` when a key exists and the code lacks Allow Multiple).
+  The key is created in **the patient object's own DB transaction** (each script
+  object keeps the transaction current when it was created), so a
+  `Profile.StartMapTransaction` / `.Commit` started afterwards does NOT save it.
+  Add the key, then call `aPatient.Save` - confirmed failure of the map-transaction
+  approach in Profile 03-Nov-26 (QCG Web Forms to Process).
+- In a CDO form opened by `Profile.OpenFormByPath(patientId, ...)`, use
+  `Form.Patient` (the form's patient), not `Profile.Patient` (may be the
+  Worksentre's current patient). The opener can pass data with
+  `aForm.Vars("Name") = value` and re-run a macro with `aForm.RunMacro "MacroName"`;
+  the form reads it with `Form.FindVar("Name")`, which returns **Null** (not Empty) when the
+  variable isn't set. Test `IsNull(v) Or IsEmpty(v)`: `CStr(Null)` raises "Invalid use of
+  Null" (confirmed 05-Nov-26, PCOT Test Order V1.0.0).
+- Web-form transactions (CID 100421) are owned by another organisation: any
+  setter (`FormStatus`, `IsSigned`, ...) raises "Item (100421, id) is read-only".
 - Names: use **`FirstNames`** (get and set the whole field). `FirstName`
   *gets* only the first word but *sets* the whole field. `Lastname`,
   `PreferredName`, `Title` (free text, normalised to the title short code on
   save if the practice restricts titles). Name setters raise an error on
   invalid characters unless `DisablePatientNameRestriction` is set.
-- `DOB` is a Date. `Sex` takes one character: "M", "F" or "X".
+  **Digits count as invalid** under that restriction (confirmed 05-Nov-26: "NSWClinic1" was
+  rejected). For dummy or system patients, spell digits out ("NSWClinicOne") and keep each
+  name part one word: a space in the first name stops HL7 results matching (see the
+  **hl7-results-import** skill).
+- `DOB` is a Date. `Sex` takes one character: "M", "F" or "U". "X" is **not** valid: the user
+  confirmed it was rejected on 05-Nov-26, in a SPAT import. "U" works in SPAT, in macros and
+  in HL7 PID-8.
+- `Status` is the patient status enum `TSPatientStatus`: 4 = Active (psActive), 16 = Inactive,
+  32 = Transferred, 64 = Deceased (1 Capitated, 2 Enrolled, 8 Casual). A patient made with
+  `Profile.NewPatient` has a blank status until you set it.
+- A SPAT import with DOB `01/01/2000` showed `01/01/1902` in Profile (05-Nov-26, not
+  explained). Setting `aPat.DOB = DateSerial(2000, 1, 1)` in a macro gave the right date.
 - Phones: `CellPhone`, `HomePhone`, `WorkPhone`, `OtherPhone`, `Email`.
   `PreferredPhoneType` is an integer: 0 none, 1 Home, 2 Work, 3 Other,
   4 Mobile (5 Additional is ignored by the setter). Use the numbers, because
