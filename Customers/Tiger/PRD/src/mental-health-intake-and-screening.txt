@@ -1,10 +1,10 @@
 TITLE: Mental health intake and screening: referral intake, standard screening tools, risk alerts and confidential episodes
-SUB: Product Requirements Document  |  Version 1.0  |  25 November 2026  |  Draft for review
+SUB: Product Requirements Document  |  Version 1.0  |  26 November 2026  |  Draft for review
 # Goal
 A person who reaches mental health and addictions services, by any route, has their intake recorded once, is screened with standard tools, and is triaged by urgency to the right program and worker. Anyone at risk of harm is recognised during the intake itself, not after it. Everything said at intake stays inside a confidential episode that only the mental health team, and the people the patient approves, can see.
 Targets: complete an intake for an existing patient in 5 minutes or less (not counting the conversation); every intake triaged within its urgency target (Config); 100% of high-risk screens have a recorded safety action before the intake can be closed.
 This is step 1 of the Mental Health PRD set for NWT EV7124 Attachment E, Section 8. Later PRDs cover assessment and the shared care plan, group charting and community programs, Mental Health Act forms, transitions of care and outside agencies (see Scope).
-> How to use this PRD: build every rule in sections A to G, Roles and permissions (R) and Privacy (F), load the seed data in section J, then run the demo script in section K. Every rule has a unique ID; tests and cross-references use these IDs. Section L traces each rule back to the RFP and Use Case 3.
+> How to use this PRD: build every rule in sections A to G, Roles and permissions (R) and Privacy (F), load the seed data in section J, then run the demo script in section K. Every rule has a unique ID; tests and cross-references use these IDs. Section L traces each rule back to the RFP and Use Case 3. Appendix N lists the existing Profile forms for the screening tools.
 # Scope
 TABLE 4816,4816
 In scope | Out of scope
@@ -179,7 +179,7 @@ C1.5 | A Final screen cannot be changed. A mistake is corrected by marking it en
 C1.6 | Each screen records who entered it, the mode (in person, phone, virtual, portal, tablet, offline) and the time, and shows them on the result.
 END
 ## C2. Screening tools and bands
-Starting set for the demo. Every tool, its version, age band and severity bands are configuration (screeningTools), so NWT HSS can change them without a code change. Licensing for each tool must be confirmed before go-live.
+Starting set for the demo. Every tool, its version, age band and severity bands are configuration (screeningTools), so NWT HSS can change them without a code change. Licensing for each tool must be confirmed before go-live. Existing Profile forms for these tools, and the tools with no form yet, are listed in Appendix N.
 TABLE 1800,1400,3600,2832
 Tool | Ages | Score and bands | Flags and actions
 PHQ-9 (depression) | 18 and over | 0 to 27. Minimal 0 to 4, Mild 5 to 9, Moderate 10 to 14, Moderately severe 15 to 19, Severe 20 to 27 | Item 9 above 0: risk screen required (D1.2)
@@ -468,3 +468,32 @@ M5 | Should the Confidential episode alert be visible to the whole health team b
 M6 | Greenspace (Community Counselling Program): which measures flow between Greenspace and Tiger, and in which direction (Integration PRD)?
 M7 | Appendix D 1.3.1: the submitted Profile response describes diacritics, not intake and screening. Correct the response before the next submission.
 END
+
+# N. Appendix: existing Profile screening forms
+Existing Profile form templates that match the screening tools in C2 and the youth risk screen in H1.2. They were found in the Demo 009 environment form library and copied unchanged. Each file's content matches the copy in its source bundle. They show how the tools look and score in Profile today and can be reused or adapted for the demo; the built-in tools in C2 remain the requirement.
+## N1. Where the files are
+TABLE 2400,7232
+What | Location
+Form files (.jfa) | SharePoint, Intrahealth All Employees > Shared Documents > Product Management > Tiger > PRDs > Mental Health > Supporting files > Screening Forms ;; https://welllifestyles.sharepoint.com/sites/Intrahealth-All-Employees/Shared%20Documents/Product%20Management/Tiger/PRDs/Mental%20Health/Supporting%20files/Screening%20Forms
+This PRD, when finalised | SharePoint, Intrahealth All Employees > Shared Documents > Product Management > Tiger > PRDs > Mental Health ;; https://welllifestyles.sharepoint.com/sites/Intrahealth-All-Employees/Shared%20Documents/Product%20Management/Tiger/PRDs/Mental%20Health
+Working copies | Repository folder Customers/Tiger/Supporting files/Screening forms, with a README of this appendix
+END
+## N2. Forms found
+TABLE 1500,2800,1300,1000,3032
+PRD tool | Form file | Source folder | Match | Notes
+PHQ-9 | Form Template - Patient Health Questionnaire-9 Accession.jfa | Accession Provider | Full | 9 items with 0 to 3 answers, total score and the functional difficulty question
+AUDIT (full) | Form Template - Alcohol Screen Audit.jfa | Assessment Forms | Full | All 10 items (form version 2.0), with supplementary questions and score
+AUDIT-C | Same file as AUDIT | Assessment Forms | Partial | AUDIT-C is items 1 to 3 of the AUDIT. There is no separate AUDIT-C form or AUDIT-C score
+K10 | Form Template - K-10 Assessment.jfa | Assessment Forms | Full | 10 items, score, unanswered count, collection occasion (form version 1.2.2) and a score graph
+CRAFFT 2.1 | Form Template - Substances Use Assessment CRAFFT.jfa | CYMH | Partial | The original 6-question CRAFFT (Car, Relax, Alone, Forget, Friends, Trouble) plus 9 open youth substance questions. No CRAFFT 2.1 Part A (days of use) and no Part B score
+Youth risk screen (H1.2) | Form Template - TASR-AM.jfa | CYMH | Candidate | Tool for Assessment of Suicide Risk, Adolescent Version Modified. Clinician-completed, but designed for adolescents, while H1.2 covers children under 12. Uses a 6-item KADS score (KADS form not copied)
+END
+## N3. Tools with no form
+TABLE 1500,8132
+PRD tool | Notes
+PHQ-A | No adolescent PHQ form. The Kutcher Adolescent Depression Scale (CYMH, KADS) is a youth depression alternative
+GAD-7 | No form. Only a link to a GAD-7 resource in the BC Adult Mental Health form, and the two GAD-2 questions in the Heart Failure Patient Questionnaire
+DAST-10 | No form
+C-SSRS Screener | No form. The Suicidal Ideation Attributes Scale (Assessment Forms, SIDAS) is the nearest adult suicide screen
+END
+> These forms were built for other customers (British Columbia, New Zealand and Australian programs). Before use in Tiger, check wording, scoring, branding and licensing against the bands in C2.

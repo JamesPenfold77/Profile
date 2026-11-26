@@ -1,10 +1,10 @@
 TITLE: Mental health assessment and care plan: comprehensive assessment, shared care plan, session notes and outcome tracking
-SUB: Product Requirements Document  |  Version 1.0  |  25 November 2026  |  Draft for review
+SUB: Product Requirements Document  |  Version 1.0  |  26 November 2026  |  Draft for review
 # Goal
 After intake, every patient in a mental health or addictions program has one comprehensive assessment and one patient-focused care plan, shared by everyone on their care team. Each discipline adds its own part without overwriting anyone else's, nobody asks the patient to repeat their history, and the tests, appointments, medications and protocols in the plan are tracked until they are done. Outcome measures show whether the patient is getting better, and the team is told when they are not.
 Targets: care plan agreed within carePlanDays (default 14) of acceptance for 90% of episodes; every care plan reviewed by its review date; every planned item that is overdue is on someone's work list the next day.
 This is step 2 of the Mental Health PRD set for NWT EV7124 Attachment E, Section 8. It starts where the Mental health intake and screening PRD ends: an accepted intake with a Confidential episode, a care team, screens and a risk level.
-> How to use this PRD: build every rule in sections A to H, Roles and permissions (R) and Privacy (F), load the seed data in section J, then run the demo script in section K. Every rule has a unique ID; tests and cross-references use these IDs. Rules from the intake PRD are referred to as "Intake PRD <ID>".
+> How to use this PRD: build every rule in sections A to H, Roles and permissions (R) and Privacy (F), load the seed data in section J, then run the demo script in section K. Appendix N describes the WHODAS 2.0 form built for the demo. Every rule has a unique ID; tests and cross-references use these IDs. Rules from the intake PRD are referred to as "Intake PRD <ID>".
 # Scope
 TABLE 4816,4816
 In scope | Out of scope
@@ -221,7 +221,7 @@ TABLE 1000,8632
 ID | Rule
 E1.1 | The episode's Measures tab shows every screen (Intake PRD C2), goal rating (E2) and any measure added by a pathway, as tables and trend charts with the severity bands shaded (Intake PRD C3.1).
 E1.2 | The care plan shows the latest value and change since the start for each tool used in the episode, beside the goals it is linked to (for example PHQ-9 beside "Feel less low").
-E1.3 | A functional measure (WHODAS 2.0, 12-item) is added to the starting tool set for adult programs, scored 12 to 60, and given at assessment and at each care plan review. Licensing to be confirmed.
+E1.3 | A functional measure (WHODAS 2.0, 12-item) is added to the starting tool set for adult programs, scored 12 to 60, and given at assessment and at each care plan review. Licensing to be confirmed (M7). ;; Profile has no existing WHODAS form, so one was built for the demo: "WHODAS 2.0 12-item" (Appendix N). It records the collection occasion (Assessment, Care plan review, Episode end), the 12 items, the days questions H1 to H3 and the score.
 END
 ## E2. Goal progress
 TABLE 1000,8632
@@ -368,6 +368,8 @@ TABLE 500,3300,4632,1200
 15 | As Dana Wu, open Sage's record | Sees the agreed care plan, problems, planned items and trends; no notes, no assessment sections | F1.1
 16 | End Kim's account. As Morgan Lee, make Greg the assigned worker | Kim's open planned items go to the Addictions intake queue, then to Greg on reassignment; Greg must acknowledge the hand-over note before working the episode | C2.4, H1.4
 17 | As Morgan Lee, open program measures | Days to assessment and plan, overdue items, PHQ-9 change for Sage's episode counted | E4.1, E4.2
+18 | As Kim, open the WHODAS 2.0 12-item form (Appendix N) for Sage, choose Care plan review, answer 11 items Mild and click Save and exit | Save blocked: "All 12 questions (1 not answered)" | E1.3, N2.5
+19 | Answer item S12 Mild, enter H1 10, H2 2, H3 5 and save | Score 24 shown and saved; the form is on Sage's record with the occasion and date | E1.3, N2.4, N2.6
 END
 # L. Traceability
 ## RFP Attachment E, Section 8
@@ -405,4 +407,34 @@ M3 | Private notes: does NWT want psychotherapy process notes kept apart from th
 M4 | Which outcome measures does NWT report today (for example to Greenspace or CIHI), and should WHODAS 2.0 be the functional measure?
 M5 | Residential treatment facilities: can any of them receive the care plan electronically, or is PDF the realistic route (B4.2)?
 M6 | Deterioration thresholds (E3): confirm with NWT mental health clinical leads.
+M7 | WHODAS 2.0 licence: confirm WHO permission to use the 12-item version in Tiger, and whether NWT wants simple (12 to 60) or complex (0 to 100) scoring reported.
+END
+
+# N. Appendix: WHODAS 2.0 12-item form
+A Profile form for WHODAS 2.0, 12-item version, built for the demo because no existing Profile form was found (Mental health intake and screening PRD, Appendix N). It lets the demo record the functional measure in E1.3 before the built-in tool is configured; the built-in tool remains the requirement.
+## N1. Where the files are
+TABLE 2400,7232
+What | Location
+Form file | Form Template - WHODAS 2.0 12-item V1.0.1.jfa
+Shared copy | SharePoint, Intrahealth All Employees > Shared Documents > Product Management > Tiger > PRDs > Mental Health > Supporting files > Screening Forms ;; https://welllifestyles.sharepoint.com/sites/Intrahealth-All-Employees/Shared%20Documents/Product%20Management/Tiger/PRDs/Mental%20Health/Supporting%20files/Screening%20Forms
+Working copy and build | Repository folder Customers/Tiger/Supporting files/Screening forms; the build script, macros and tests are in its src folder
+END
+## N2. What the form does
+TABLE 1000,8632
+ID | Rule
+N2.1 | Header: collection occasion (Assessment, Care plan review, Episode end) and date assessed. The date defaults to today on a new form.
+N2.2 | Items S1 to S12, asked as "In the past 30 days, how much difficulty did you have in:", each answered None, Mild, Moderate, Severe, or Extreme or cannot do.
+N2.3 | Days questions H1 to H3: days with difficulties, days totally unable to carry out usual activities, and days with reduced activities. Each is optional, a whole number from 0 to 30; H2 plus H3 cannot be more than 30.
+N2.4 | Simple scoring: None 1 to Extreme or cannot do 5, summed to a score of 12 to 60. The score and the count of unanswered items update on every answer, and the score shows only when all 12 are answered.
+N2.5 | Save is blocked until the occasion, the date and all 12 items are complete and the days are valid. One message lists everything missing.
+N2.6 | Every field saves to its own form field: the occasion, the date, each item (stored as 1 to 5), H1 to H3 and the score.
+END
+## N3. Build notes
+TABLE 2400,7232
+Item | Detail
+Built from | The K-10 Assessment form's layout and standard form settings. Its own macros, field ids (910111 to 910158) and form GUID, so nothing links back to the K-10 form
+Tested | Scoring and save checks run offline under cscript (10 tests pass); file structure checked. Not yet imported into Profile
+Folder | Mental Health Screening
+Score field | Saved as text. Graphing the score over time needs a numeric field set up in the Profile form designer
+Licence | WHODAS 2.0 (c) World Health Organization. Use under the WHO terms of use; to be confirmed (M7)
 END
