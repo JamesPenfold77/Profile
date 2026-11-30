@@ -1,0 +1,440 @@
+TITLE: Mental health assessment and care plan: comprehensive assessment, shared care plan, session notes and outcome tracking
+SUB: Product Requirements Document  |  Version 1.0  |  26 November 2026  |  Draft for review
+# Goal
+After intake, every patient in a mental health or addictions program has one comprehensive assessment and one patient-focused care plan, shared by everyone on their care team. Each discipline adds its own part without overwriting anyone else's, nobody asks the patient to repeat their history, and the tests, appointments, medications and protocols in the plan are tracked until they are done. Outcome measures show whether the patient is getting better, and the team is told when they are not.
+Targets: care plan agreed within carePlanDays (default 14) of acceptance for 90% of episodes; every care plan reviewed by its review date; every planned item that is overdue is on someone's work list the next day.
+This is step 2 of the Mental Health PRD set for NWT EV7124 Attachment E, Section 8. It starts where the Mental health intake and screening PRD ends: an accepted intake with a Confidential episode, a care team, screens and a risk level.
+> How to use this PRD: build every rule in sections A to H, Roles and permissions (R) and Privacy (F), load the seed data in section J, then run the demo script in section K. Appendix N describes the WHODAS 2.0 form built for the demo. Every rule has a unique ID; tests and cross-references use these IDs. Rules from the intake PRD are referred to as "Intake PRD <ID>".
+# Scope
+TABLE 4816,4816
+In scope | Out of scope
+A: comprehensive assessment, built on the intake, with sections by discipline and a formulation and problem list ;; B: the shared, patient-focused care plan: goals, problems, interventions and owners, with templates per program ;; C: planned items: tests, appointments, medications and protocols, tracked until done and overdue items sent to a work list ;; D: session notes for individual, couple and family sessions, dictated summaries and private notes; services to family members ;; E: outcome measures, goal progress, deterioration alerts and program measures ;; F: privacy of assessments, notes and the care plan ;; G: clinical pathways from NWT guidelines, with suggested assessments, tests and reviews ;; H: the care team, team messages, caseloads and hand-over ;; Audit log for the actions in this PRD | Any AI or machine-learning feature (note writing, summaries, speech recognition built into Tiger, predicted risk) ;; Intake, screening tools, risk screening and alerts (Mental health intake and screening PRD); this PRD uses them ;; Group sessions and group charting, community programs (Mental health groups and community programs PRD) ;; Mental Health Act forms and legal status (Mental Health Act PRD) ;; Inpatient orders, residential treatment referral, Medical Travel, admission and discharge (Mental health transitions PRD); this PRD only keeps the care plan available across them (B4) ;; Sharing with agencies outside health (Outside agencies PRD) ;; Placing lab orders and receiving results (Lab orders and results PRD), booking rules (Scheduling PRD), prescribing and interaction checking (Medications PRD); this PRD links to them ;; Non-medication orders such as equipment and supplies (Home and community care PRD) ;; Billing and funding applications
+END
+# Users
+TABLE 2400,7232
+User | Does in this PRD
+Case worker (counsellor, addiction counsellor) | Usually the assigned worker: writes the assessment, leads the care plan, writes session notes, tracks planned items
+Mental health clinician (psychologist, mental health nurse, social worker, occupational therapist) | Adds their discipline's assessment and care plan section, writes session notes, records outcome measures
+Psychiatrist | Adds the psychiatric assessment, diagnosis and medication plan; reviews the care plan
+Primary care provider (physician, nurse practitioner) | Sees the care plan when the patient consents to share it (Intake PRD F2.1); adds medication and physical health items when on the care team
+Program lead | Approves care plan templates for the program, watches program measures, reassigns workers
+Clinical informatics administrator | Builds assessment templates, care plan templates and pathways from NWT guidelines (G)
+Patient, and support people | Agree the care plan, set goals in their own words, see their copy, rate goal progress (B3, E2)
+Privacy officer | Reviews access to private notes and break-the-glass use
+END
+The demo build has a role switcher ("Mental health (SIM)") and a user picker, as in the intake PRD.
+# Roles and permissions
+## Permissions
+TABLE 2400,7232
+Permission | Covers
+View | Open assessments, the care plan, session notes and measures for episodes in the user's scope (Intake PRD F1.1)
+Document | Write and sign assessment sections, session notes and outcome measures
+Plan | Add, change and close care plan goals, problems and interventions in sections the user owns (B2.2); add planned items
+Lead plan | Everything in Plan, for every section; agree a care plan version with the patient (B3); change review dates
+Approve template | Publish care plan templates and pathways for a program (G1.3)
+Configure | Assessment templates, care plan templates, pathways, measure thresholds (Config)
+END
+## How would roles be set up (who can do what)
+Yes = allowed. - = not allowed and not shown (R.1).
+TABLE 2636,1166,1166,1166,1166,1166,1166
+Role | View | Document | Plan | Lead plan | Approve template | Configure
+Case worker | Yes | Yes | Yes | Assigned worker only | - | -
+Mental health clinician | Yes | Yes | Yes | Assigned worker only | - | -
+Psychiatrist | Yes | Yes | Yes | Assigned worker only | - | -
+Primary care provider | Shared content only | On care team only | On care team only | - | - | -
+Program lead | Yes | Yes | Yes | Yes | Yes | -
+Clinical informatics administrator | - | - | - | - | - | Yes
+Privacy officer | Access log only | - | - | - | - | -
+END
+## Rules
+TABLE 1000,8632
+ID | Rule
+R.1 | A permission not marked Yes is not allowed, and its buttons are hidden. If it is called anyway, return "You do not have permission to <action>." and write an audit entry. Permissions are checked on the server.
+R.2 | Nothing is ever hard-deleted. Signed notes and assessment sections are corrected by an addendum; a wrong item is marked entered-in-error with a reason (Intake PRD R.2).
+R.3 | "Assigned worker only": Lead plan is allowed on episodes where the user is the assigned worker. The program lead has it on every episode in the program.
+R.4 | Demo build: the role switcher and user picker set the current user.
+END
+# Data
+## Read from the intake PRD
+Episode (program, privacy, assignedWorker, careTeam, consentToShare, episodeAlias, status), intake (reason, presenting concerns, substances, coverage, guardian, support people), screens and risk level, alerts. This PRD never changes them, except the episode status (B5.3) and the care team (H1).
+## Assessment
+TABLE 2400,1700,800,4732
+Field | Type | Req. | Rule
+assessmentId | id | auto | One comprehensive assessment per episode; reassessments are new versions (A3)
+template | template | Yes | From the program (Config). For example "Adult mental health and addictions assessment"
+sections | {section, discipline, author, state, signedAt, content}[] | Yes | A1.2. Each section has its own author and state: Not started \| Draft \| Signed
+formulation | text | No | Summary of the person's difficulties, their causes and strengths (A2.1)
+problems | {problem, code, source}[] | No | Added to the episode's problem list (A2.2)
+version, state | int, enum | auto | Draft \| Complete (all required sections signed) \| Superseded
+END
+## Care plan
+TABLE 2400,1700,800,4732
+Field | Type | Req. | Rule
+carePlanId | id | auto | One active care plan per episode (B1.1)
+template | template | No | From the program or a pathway (G1)
+sections | {discipline, owner}[] | Yes | B2.1
+goals | {goalId, text, patientWords, section, targetDate, progress[], state}[] | Yes | At least one goal before agreement (B3.1). State: Active \| Achieved \| Changed \| Stopped
+problems | {problem, linkedGoals[]} [] | No | From the assessment problem list (A2.2)
+interventions | {interventionId, goalIds[], text, owner, frequency, from, to, state}[] | Yes | For example "Weekly individual CBT sessions with Greg". State: Active \| Done \| Stopped
+plannedItems | see C1 | No | Tests, appointments, medications, protocols
+reviewDate | date | Yes | Default acceptance date + reviewIntervalDays
+version | int | auto | A new version is made on each agreement (B3.3)
+agreedBy, agreedAt, agreedHow | person, datetime, enum | Cond. | In person \| Virtual \| Phone \| Portal. Required for an Agreed version
+END
+## Other records
+TABLE 2000,4300,3332
+Record | Fields | Rule
+sessionNote | noteId, episodeId, type, template, attendees[], start, duration, mode, content, author, state (Draft \| Signed \| Addended), privateNote, cosigner | D1
+plannedItem | itemId, carePlanId, kind (Test \| Appointment \| Medication \| Protocol \| Referral \| Education), detail, owner, due, repeat, linkedRecord, state (Planned \| Ordered or booked \| Done \| Overdue \| Cancelled \| Declined) | C1
+measure | measureId, episodeId, tool, score, date, source (Screen \| Goal rating \| Session) | E1. Screens come from the intake PRD screen records
+pathwayStep | pathwayId, step, due, state (Due \| Done \| Not done with reason \| Not applicable) | G2
+teamMessage | episodeId, from, to (person or care team), text, sentAt, readBy[] | H2
+familyContact | personId (patient or non-patient), relationship, episodeId, consentRef | D3
+auditEntry | userId, role, time, patientId, episodeId, action, details | Every open, sign, addendum, plan change, agreement, private note open, print and export
+END
+## Config
+TABLE 2600,1800,5232
+Key | Default | Rule
+assessmentTemplates | Seed (J) | Per program; sections, required sections and disciplines
+carePlanTemplates | Seed (J) | Per program and pathway; starting goals, interventions and planned items
+carePlanDays | 14 | Days from acceptance to an agreed care plan (target, B3.4)
+reviewIntervalDays | 90 | Default care plan review interval; a pathway can set its own
+noteSignHours | 48 | Session notes not signed within this many hours are listed for the author and the program lead (D1.5)
+deteriorationRules | Section E3 | Per tool
+overdueWorkQueue | Program intake queue | Where overdue planned items go when the owner has left (C2.4)
+END
+# A. Comprehensive assessment
+## A1. Writing the assessment
+TABLE 1000,8632
+ID | Rule
+A1.1 | "Start assessment" on an accepted episode creates the assessment from the program's template. The intake reason, presenting concerns, substances, guardian and support people, latest screens and risk level are copied in as read-only "From intake" panels, so nothing is asked twice.
+A1.2 | The template has sections, each tied to a discipline. Starting set: History of presenting concerns; Mental health history; Substance use history; Medical history and medications (read from the patient record); Family, relationships and supports; Culture, language and identity; Trauma and safety; Strengths and goals; Mental status examination; Psychiatric assessment (psychiatrist only); Risk formulation.
+A1.3 | Each section is written and signed by its own author. Two people can work on different sections at the same time; a section another user is editing shows "Being edited by <user>" and is read-only to others.
+A1.4 | Medical history and medications show the patient's current medication list and problem list from the record, so the assessor sees every medication, including those started elsewhere (Use Case 3, D2).
+A1.5 | Culture, language and identity records how the patient describes their identity, community and culture, language needs, and wishes for traditional healing or Elder involvement, in the patient's own words. It has no required tick-boxes.
+A1.6 | The assessment is Complete when every required section is signed. It can be printed or released to the patient only as a whole (F3.2).
+END
+## A2. Formulation and problems
+TABLE 1000,8632
+ID | Rule
+A2.1 | The assessor writes a formulation: the patient's main difficulties, what may have led to them and keeps them going, strengths, and what the patient wants to change.
+A2.2 | Problems found in the assessment (for example "Alcohol use disorder, moderate" or "Depressive episode") are added to the episode's problem list with a code where one is chosen. Only the psychiatrist, physician or nurse practitioner can record a diagnosis; others add problems in plain words.
+A2.3 | Diagnoses recorded here go on the patient's problem list as confidential items: visible to the care team and people with consent (Intake PRD F2.1), shown to everyone else as "Confidential problem".
+END
+## A3. Reassessment
+TABLE 1000,8632
+ID | Rule
+A3.1 | "Reassess" copies the latest Complete assessment into a new Draft version with every section marked "Review: carried over from <date>". Each author confirms or changes their section and signs.
+A3.2 | The previous version becomes Superseded and stays readable; a "Compare" view shows what changed, section by section.
+A3.3 | A reassessment is prompted (task for the assigned worker) by: a care plan review (B5.1), a deterioration alert (E3.2), a return from treatment elsewhere (B4.3), or a pathway step (G2).
+END
+# B. Care plan
+## B1. Creating the care plan
+TABLE 1000,8632
+ID | Rule
+B1.1 | Each episode has one active care plan. "Create care plan" offers the program's templates, and any pathway the patient qualifies for (G1.2) first.
+B1.2 | A template fills in starting goals, interventions and planned items, all as Draft. Every item can be changed or removed before agreement.
+B1.3 | Problems from the assessment (A2.2) are listed beside the plan; each goal can be linked to one or more problems. A problem with no goal is shown in amber ("No goal for this problem").
+B1.4 | A care plan can be started before the assessment is Complete; it shows "Assessment not complete" until it is.
+END
+## B2. Sections and contributions
+TABLE 1000,8632
+ID | Rule
+B2.1 | The care plan has a section for each discipline on the care team (for example Counselling, Psychology, Psychiatry, Primary care, Social work, Dietitian). A section is created when a team member of that discipline adds their first item.
+B2.2 | Each section has an owner. Only the owner, someone else of the same discipline on the care team, or a user with Lead plan can change items in that section. Everyone on the care team can read every section and comment on any item.
+B2.3 | Every change records who, when and what changed. The plan shows "Changed by <user> on <date>" beside each changed item since the last agreed version.
+B2.4 | Shared goals sit above the sections. Any section's interventions can be linked to a shared goal, so the plan shows who is doing what towards each goal.
+B2.5 | When a team member adds or changes an item, the assigned worker gets a notification; other team members see a "Changed since you last viewed" marker.
+END
+## B3. Agreement with the patient
+TABLE 1000,8632
+ID | Rule
+B3.1 | Goals are written with the patient. Each goal has the patient's own words (patientWords) and, optionally, the clinical wording.
+B3.2 | "Agree with patient" (Lead plan) needs at least one goal and one intervention. It records who agreed (patient, guardian or substitute decision-maker), how (in person, virtual, phone, portal) and when.
+B3.3 | Agreement makes a new version. Earlier versions stay readable, with the differences shown.
+B3.4 | Episodes with no agreed plan carePlanDays after acceptance show on the assigned worker's and program lead's lists.
+B3.5 | The patient copy shows goals in the patient's words, interventions, who is responsible, next appointments and crisis contacts. It leaves out the formulation, diagnoses and anything marked "Not for patient or guardian access" (Intake PRD F4.2). It can be printed or released to the portal.
+END
+## B4. Care plan during treatment elsewhere
+TABLE 1000,8632
+ID | Rule
+B4.1 | While the patient is in residential treatment, in hospital or with another service, the care plan stays Active and visible to the care team. The episode shows "In treatment at <place> from <date>" (set by the assigned worker or the transitions PRD).
+B4.2 | With the patient's consent, the care plan can be shared with the treating service as a PDF or portal view showing the plan only (F1.3). The share records what was sent, to whom and when.
+B4.3 | When progress reports or a discharge summary come back (scanned or received electronically), they are filed in the episode and the assigned worker gets a task "Review and update care plan" (Use Case 3, C5 and D6).
+END
+## B5. Review and closure
+TABLE 1000,8632
+ID | Rule
+B5.1 | Two weeks before the review date, a task "Care plan review due" goes to the assigned worker. The review screen shows each goal with its progress (E2), each intervention's state, planned items not done, and outcome measure trends.
+B5.2 | A review records the outcome for each goal (continue, change, achieved, stopped) and a new review date, then goes through agreement (B3.2).
+B5.3 | Closing the episode needs every goal and intervention closed or carried to a referral, and a closing summary. Closing sends the summary to the people with consent (Intake PRD F2.1) and ends the planned items still open, with a reason.
+END
+# C. Tests, appointments, medications and protocols
+## C1. Planned items
+TABLE 1000,8632
+ID | Rule
+C1.1 | Planned items are added to the care plan with kind, detail, owner, due date and repeat (for example "every 3 months"). They show in a "Planned items" list sorted by due date, with their state.
+C1.2 | Test: "Order now" opens the Lab orders and results PRD order screen prefilled. The plannedItem links to the order and becomes Ordered, then Done when the result is final. The result shows on the plan.
+C1.3 | Appointment: "Book" opens the Scheduling PRD booking with the provider, program and episode alias filled in. The item becomes Ordered or booked, then Done when the appointment is attended. A missed appointment sets it back to Planned with "Did not attend <date>".
+C1.4 | Medication: links to the prescription in the Medications PRD. The plan shows the medication, dose, prescriber and start date, read from the medication list. Medications started for the episode are on the patient's medication list as normal (Intake PRD F1.3).
+C1.5 | Protocol: a named set of planned items with their own schedule (for example "Lithium monitoring: lithium level, creatinine and TSH every 3 months; thyroid and kidney check yearly"). Protocols are configured (G1.1) and added as one item; each step appears as its own planned item.
+C1.6 | Referral and Education items record what was referred or given (for example a handout in the patient's preferred language), with the link to the referral or document.
+END
+## C2. Tracking and overdue items
+TABLE 1000,8632
+ID | Rule
+C2.1 | A planned item past its due date and not Done becomes Overdue and shows in red on the plan, the episode header ("2 planned items overdue") and the owner's work list.
+C2.2 | Repeating items create the next item when one is Done, due from the date it was done.
+C2.3 | An item can be Declined by the patient or Cancelled by the team, with a reason. Declined items stay on the plan, crossed out, until the next review.
+C2.4 | If an owner leaves the care team or their account ends, their open planned items move to the assigned worker; if the assigned worker leaves, to overdueWorkQueue. The move is logged.
+C2.5 | A change to a planned item notifies its owner and, for Test and Medication items, the prescriber or orderer named on the item.
+END
+# D. Session documentation
+## D1. Session notes
+TABLE 1000,8632
+ID | Rule
+D1.1 | A session note records type (Individual \| Couple \| Family \| Phone check-in \| Outreach \| Case management), attendees, start time, duration, mode (In person \| Virtual \| Phone), and content, using the program's note template (for example DAP: Data, Assessment, Plan).
+D1.2 | The note shows the care plan goals; the author ticks which goals the session worked on and can rate progress (E2.1). Planned items due at this session are shown and can be marked Done.
+D1.3 | Notes can be typed or dictated with the user's own dictation software into the note field (Use Case 3, C4). Tiger stores the text; it does not record or transcribe audio.
+D1.4 | A note is Draft until signed. Signed notes can be changed only by an addendum, which shows the original, the addendum, who and when. Students' notes need a cosigner before they are final.
+D1.5 | Notes not signed within noteSignHours are listed for the author and the program lead.
+D1.6 | A late entry (a note for a session more than 24 hours ago) shows "Late entry" with both the session date and the date written.
+END
+## D2. Private notes
+TABLE 1000,8632
+ID | Rule
+D2.1 | An author can add a private note to a session (for example psychotherapy process notes). Private notes are seen only by their author, are never in the patient copy, exports or the portal, and are not part of the shared record.
+D2.2 | A private note shows to the rest of the care team only as "Private note by <author>". Opening it is not possible for anyone else except a Privacy officer under a legal request, which is logged.
+D2.3 | Anything needed for care (risk, plan changes) must also be in the shared note. The private note form says so.
+END
+## D3. Couple, family and support sessions
+TABLE 1000,8632
+ID | Rule
+D3.1 | A couple or family session note is written in the patient's episode, with each attendee listed. Attendees who are not patients are recorded as family contacts (familyContact), with their relationship, and no chart is created for them.
+D3.2 | A support person can have their own sessions under the patient's episode (for example a spouse attending support sessions while the patient is in treatment, Use Case 3 C4) only with the patient's consent. Those notes are visible to the care team.
+D3.3 | When a family member who is a patient needs their own private session (for example Use Case 2: a parent's private counselling session), it is documented in that family member's own episode, never in the patient's.
+D3.4 | Contacting a support person directly (for example Greg calling Shawn) needs the patient's consent recorded first (Intake PRD F2.1). The contact is recorded as a session of type Phone check-in.
+END
+# E. Outcome measures and progress
+## E1. Measures
+TABLE 1000,8632
+ID | Rule
+E1.1 | The episode's Measures tab shows every screen (Intake PRD C2), goal rating (E2) and any measure added by a pathway, as tables and trend charts with the severity bands shaded (Intake PRD C3.1).
+E1.2 | The care plan shows the latest value and change since the start for each tool used in the episode, beside the goals it is linked to (for example PHQ-9 beside "Feel less low").
+E1.3 | A functional measure (WHODAS 2.0, 12-item) is added to the starting tool set for adult programs, scored 12 to 60, and given at assessment and at each care plan review. Licensing to be confirmed (M7). ;; Profile has no existing WHODAS form, so one was built for the demo: "WHODAS 2.0 12-item" (Appendix N). It records the collection occasion (Assessment, Care plan review, Episode end), the 12 items, the days questions H1 to H3 and the score.
+END
+## E2. Goal progress
+TABLE 1000,8632
+ID | Rule
+E2.1 | Each goal can be rated at any session, by the patient and the clinician separately, on a 0 to 10 scale ("How close are you to this goal?"). Ratings are shown on the goal as a small chart.
+E2.2 | The patient can rate their goals in the portal before a visit (Intake PRD C4.1); portal ratings are marked "Patient reported".
+END
+## E3. Deterioration and response
+TABLE 2200,3000,4432
+Rule ID and tool | Condition | Action
+E3.1 PHQ-9 and GAD-7 | Score rises 5 points or more from the previous Final screen, or reaches the most severe band | Deterioration alert on the episode and a task for the assigned worker: "Review: <tool> up <n> points"
+E3.2 Any screen | Risk level from a later risk screen is Moderate or High | Intake PRD D1 to D3 apply; the care plan shows "Risk changed" until reviewed; reassessment prompted (A3.3)
+E3.3 PHQ-9 | No fall of 5 points or more after 8 weeks of an Active care plan | Task for the assigned worker: "No improvement after 8 weeks: review plan, consider consultation"
+E3.4 PHQ-9 and GAD-7 | Score falls 50% or more from the first screen (response) or below 5 (remission) | Shown on the plan in green; counted in program measures (E4)
+E3.5 Goal ratings | Patient rating falls 3 points or more between sessions | Task for the assigned worker
+END
+Thresholds are configuration (deteriorationRules) so NWT HSS can match its own guidelines. Alerts never change the plan by themselves; a clinician decides what to do and records it.
+## E4. Program measures
+TABLE 1000,8632
+ID | Rule
+E4.1 | Process measures per program and period: days from acceptance to Complete assessment and to agreed care plan; care plans reviewed on time; planned items overdue; notes unsigned; pathway steps done on time.
+E4.2 | Outcome measures per program and period: episodes with two or more scores on each tool; mean change; percent improved (fall of 5 or more), deteriorated (rise of 5 or more), response and remission (E3.4); mean goal rating change.
+E4.3 | Measures can be filtered by program, Place of Service, worker, age band and pathway, and drilled down to the list of episodes for users who can open them (Intake PRD F1.1). Others see counts only.
+E4.4 | A worker's caseload view shows each patient's latest key score, trend arrow, overdue items and next review date, so the worker can see who needs attention first.
+END
+# F. Privacy
+Everything in this PRD belongs to the patient's Confidential episode and inherits its privacy, masking and break-the-glass rules (Intake PRD F1 to F3).
+TABLE 1000,8632
+ID | Rule
+F1.1 | Consent "Summary and care plan" (Intake PRD F2.1) lets the named people see the agreed care plan, the formulation and problems, planned items and outcome trends. It never includes session notes or assessment sections.
+F1.2 | Consent "Everything" adds assessment sections and session notes. Private notes (D2) are never shared.
+F1.3 | A care plan shared outside Tiger (B4.2) is the plan only, with "Confidential: shared with consent on <date>" on every page.
+F1.4 | A care team member can restrict one assessment section or note to named disciplines (for example Trauma and safety visible to Psychology and Psychiatry only). Others see "Restricted section".
+F2.1 | The patient copy (B3.5) is the only part of this PRD shown in the portal by default. Releasing anything else needs a clinician to release it item by item.
+F2.2 | Guardian portal access follows Intake PRD F4.3 and F4.4.
+F3.1 | Every open of a session note, assessment section or shared care plan by someone not on the care team, every print and every export is logged and listed in the Privacy officer's report.
+F3.2 | Prints carry "Confidential - printed by <user> on <date time>" and the episode alias where one is set.
+END
+## F4. Profile parity
+TABLE 4816,4816
+Profile today | Tiger
+Care plan definitions with interventions, outcomes, intervals, screening rules and multiple pathways | Care plan templates and pathways (B1, G1)
+Case Management: case, case manager, care team, case privacy | Episode, assigned worker, care team, confidential episode (Intake PRD)
+Encounter notes and custom forms (web and JFA), including multidisciplinary assessments | Assessment with sections by discipline (A1), session notes with templates (D1)
+Interventions and recalls, tasks and work queues | Planned items, overdue tracking and work lists (C1, C2)
+Flowsheets and trend graphs | Measures tab (E1)
+Patient groups and reports; panel views | Program measures and caseload view (E4)
+Privacy rights and "private to" | Restricted sections and private notes (F1.4, D2)
+END
+# G. Clinical pathways
+## G1. Pathway definitions
+TABLE 1000,8632
+ID | Rule
+G1.1 | A pathway is a care plan template with rules: who qualifies, starting goals and interventions, protocols, and timed steps (assessments, re-screens, reviews, suggested tests, consultation points). Pathways are built by the clinical informatics administrator from NWT clinical practice guidelines, with a link to the guideline document and its version.
+G1.2 | Qualifying rules use the record: problem or diagnosis, screen results and bands, age band, program, and medications (for example "on lithium"). A patient who qualifies sees the pathway offered first when creating a care plan (B1.1); a clinician can choose not to use it, with a reason.
+G1.3 | A pathway is Draft until the program lead publishes it (Approve template). A new version applies to new care plans; existing plans keep their version until the next review, when the worker is offered the new one.
+END
+## G2. Pathway steps
+TABLE 1000,8632
+ID | Rule
+G2.1 | Each step has a due point (for example "2 weeks after acceptance" or "every 4 weeks") and becomes a pathwayStep with state Due, Done, Not done with reason or Not applicable.
+G2.2 | Steps that suggest tests or medicines show as suggestions with the guideline's reason ("Suggested by the Alcohol use pathway: liver tests at start"). Nothing is ordered until a clinician chooses "Order".
+G2.3 | Overdue steps follow C2.1. Steps marked Not done need a reason from a list (Patient declined, Clinically not needed, Not available in community, Other).
+G2.4 | Pathway reports (E4.1) show, for each step, how often it was done on time, so NWT HSS can see where practice differs from the guideline.
+END
+## G3. Starting pathways (demo)
+TABLE 2200,2600,4832
+Pathway | Qualifies when | Main steps
+Adult depression | Program Community Counselling or Psychiatry; adult; PHQ-9 10 or more or a depression diagnosis | PHQ-9 every 4 weeks; care plan within 14 days; E3.3 check at 8 weeks; psychiatry consultation suggested if no response at 12 weeks; WHODAS at review
+Alcohol use | Program Addictions; AUDIT 16 or more or an alcohol use disorder diagnosis | AUDIT at start and every 3 months; liver tests and CBC suggested at start; withdrawal risk discussed before any planned stop; relapse prevention plan within 30 days
+Lithium monitoring (protocol) | Active lithium prescription | Lithium level, creatinine and TSH every 3 months; yearly calcium
+END
+These are examples to show the rules working. NWT HSS supplies the real pathways from its own guidelines.
+# H. Care team and communication
+## H1. Care team view
+TABLE 1000,8632
+ID | Rule
+H1.1 | The episode's Team tab lists each member with role, discipline, Place of Service, start and end dates, how to contact them, and whether they are internal (Tiger user) or external (for example a residential treatment counsellor, shown with consent only).
+H1.2 | Adding a member asks for their discipline and whether the patient has agreed. A member added without the patient's agreement is recorded with "Added for care team purposes" and the reason.
+H1.3 | Ending a member's role keeps their notes and items, moves their open planned items (C2.4), and ends their access to the episode unless they have other access.
+H1.4 | Changing the assigned worker creates a hand-over note (template: current risk, plan, open items, next appointments) that the new worker must acknowledge.
+END
+## H2. Team messages
+TABLE 1000,8632
+ID | Rule
+H2.1 | Team members can send messages inside the episode to one person or the whole care team. Messages are part of the episode, inherit its privacy, and show who has read them.
+H2.2 | Message notifications say only "New message on a confidential episode" and never include the patient's name or content (Intake PRD F1.4).
+H2.3 | A message can be turned into a planned item or a care plan comment with one click.
+END
+## H3. Caseloads
+TABLE 1000,8632
+ID | Rule
+H3.1 | Each user has a caseload list of episodes where they are the assigned worker or a care team member, with filters by program, pathway, risk level, overdue items and review date.
+H3.2 | A user can save their own caseload views (for example "Youth on the depression pathway with overdue items") (Appendix D 4.4.7).
+H3.3 | The program lead sees caseload counts by worker and can reassign episodes (H1.4).
+END
+# I. Edge cases
+TABLE 900,3400,5332
+ID | Case | Expected behaviour
+I1 | Two clinicians sign different assessment sections at the same moment | Both saved; sections are independent (A1.3)
+I2 | The psychiatrist changes a medication that a Lithium monitoring protocol depends on (lithium stopped) | Protocol items still open are listed for the assigned worker with "Medication stopped: end protocol?"; nothing is ended automatically
+I3 | Patient refuses to agree the care plan | Plan stays Draft; worker records "Patient did not agree" with notes; B3.4 still counts it; care continues
+I4 | Patient in residential treatment out of territory for 6 weeks | Plan stays Active (B4.1); planned items due during treatment can be moved in one step to after the return date
+I5 | Care plan review falls while the patient is in hospital | Review task stays open; it is listed as "Patient in treatment elsewhere" and not counted as late until 14 days after return
+I6 | A support person asks to see the care plan | Not shown unless the patient's consent lists them (Intake PRD F2.1); the worker is told "No consent recorded for <person>"
+I7 | Episode masked (Intake PRD F3.1) while planned tests are open | Orders still go to the lab and results still return to the orderer; the link to the care plan is hidden from anyone outside the care team
+I8 | Worker leaves with unsigned notes | Notes stay Draft and listed for the program lead; only the author can sign; the lead records "Author unavailable" on each, which is kept with the note
+END
+# J. Seed data
+Continues the intake PRD seed (Sage, alias Dakotah, accepted into Addictions at YKC, assigned to Kim Tanaka, PHQ-9 19 then 11, C-SSRS Moderate, Shawn as support person with consent to be contacted). Added for this PRD: a full AUDIT of 22 entered after intake. demoToday is 25 November 2026.
+## Templates
+TABLE 2600,7032
+Template | Content
+Adult mental health and addictions assessment | Sections as in A1.2. Required: History of presenting concerns, Substance use history, Trauma and safety, Strengths and goals, Risk formulation
+Addictions care plan | Shared goal "Reduce or stop drinking" (patient words to be filled in); Counselling section: weekly sessions; planned items: relapse prevention plan within 30 days
+Note templates | DAP (individual); Family session (attendees, themes, agreed actions); Phone check-in
+END
+## Users added
+TABLE 2600,2400,4632
+User | Role | Notes
+Greg Arden | Mental health clinician (psychologist), YKC | Added to Sage's care team in step 5
+Dr. Ruth Okpik | Psychiatrist, YKC | Added in step 12
+Dana Wu | Primary care provider (nurse practitioner) | Consent: Summary and care plan (changed in step 13)
+Jamie Clarke | Clinical informatics administrator | Builds the pathways in step 1
+END
+# K. Demo script and acceptance tests
+Run in order after the intake PRD demo. Story steps follow Use Case 3 (C2 to E1).
+TABLE 500,3300,4632,1200
+# | Do | Expect | Rules
+1 | As Jamie Clarke, open the Alcohol use and Adult depression pathways (seed) and publish them as Morgan Lee | Pathways Published with the guideline link and version | G1.1, G1.3
+2 | As Kim, start the assessment on Sage's episode | Intake reason, concerns, substances, Shawn, PHQ-9 and risk shown read-only; medication list shown | A1.1, A1.4
+3 | Write and sign the required sections; add problem "Alcohol use, harmful" | Assessment Complete. Problem on the episode; Dana Wu sees only "Confidential problem" | A1.6, A2.2, A2.3
+4 | Create the care plan | Alcohol use pathway offered first (AUDIT 22 from seed); goals, weekly sessions, relapse prevention plan and suggested liver tests filled in as Draft | B1.1, B1.2, G1.2, G2.2
+5 | Add Greg to the care team (psychology). As Greg, add a Psychology section with goal link "Feel less low" and "Fortnightly sessions" | Kim is notified; Greg cannot edit Kim's Counselling interventions but can comment | B2.1, B2.2, B2.5, H1.2
+6 | As Kim, agree the plan with Sage in person; print the patient copy | Version 1 Agreed; patient copy has goals in Sage's words, alias Dakotah, no formulation or diagnoses | B3.2, B3.5, F3.2
+7 | Order the suggested liver tests from the plan. In SoftLab (SIM) send results | Item Ordered then Done with the result on the plan | C1.2, G2.2
+8 | As Greg, write a session note by dictation, tick goal "Feel less low", rate it 3, add a private note; sign | Note Signed; team sees "Private note by Greg Arden" only; Kim cannot open it | D1.2, D1.3, D2.1, D2.2
+9 | As Greg, record a Phone check-in with Shawn, then a Family session with Sage and Shawn | Shawn recorded as a family contact, no chart created | D3.1, D3.4
+10 | Set "In treatment at <residential facility>" for 6 weeks; share the plan as PDF | Plan Active; share logged; PDF carries the consent footer | B4.1, B4.2, F1.3
+11 | File the discharge report from the facility | Task "Review and update care plan" for Kim | B4.3
+12 | Add Dr. Okpik; as Dr. Okpik record diagnosis and add a medication planned item linked to an antidepressant prescription | Medication on the patient's medication list; item shows dose and prescriber | A2.2, C1.4
+13 | Enter a PHQ-9 of 17 (previous 11) | Deterioration alert and task "PHQ-9 up 6 points" for Kim | E3.1
+14 | Advance the clock past a planned item's due date | Item Overdue in red, on Kim's work list and the episode header | C2.1
+15 | As Dana Wu, open Sage's record | Sees the agreed care plan, problems, planned items and trends; no notes, no assessment sections | F1.1
+16 | End Kim's account. As Morgan Lee, make Greg the assigned worker | Kim's open planned items go to the Addictions intake queue, then to Greg on reassignment; Greg must acknowledge the hand-over note before working the episode | C2.4, H1.4
+17 | As Morgan Lee, open program measures | Days to assessment and plan, overdue items, PHQ-9 change for Sage's episode counted | E4.1, E4.2
+18 | As Kim, open the WHODAS 2.0 12-item form (Appendix N) for Sage, choose Care plan review, answer 11 items Mild and click Save and exit | Save blocked: "All 12 questions (1 not answered)" | E1.3, N2.5
+19 | Answer item S12 Mild, enter H1 10, H2 2, H3 5 and save | Score 24 shown and saved; the form is on Sage's record with the occasion and date | E1.3, N2.4, N2.6
+END
+# L. Traceability
+## RFP Attachment E, Section 8
+TABLE 1600,4400,3632
+Item | What the RFP asks | Covered by
+8b | End-to-end pathway from assessment to treatment and care plan; outcomes tracked with standardised tools | A, B, E1, G. Inpatient and transitions: Transitions PRD
+8c | Measure and act on process and outcome measures | E3, E4, G2.4
+8f | Patient-focused care plan with independent contributions from multidisciplinary team members | B2, B3, H1
+8i | Care plan keeps tests, appointments, medications and protocols maintained and communicated | C1, C2, H2
+8j | NWT clinical practice guidelines in care pathways; analytics shape assessments and tests | G1 to G3, E4.1
+8k | Flags and alerts to a care provider | E3, C2.1, B2.5
+8q | Patient and family enter outcomes | E2.2 (and Intake PRD C4)
+8l | Non-medication orders | Home and community care PRD
+END
+## Use Case 3 and Appendix D
+TABLE 1600,4400,3632
+Source | Point | Covered by
+UC3 C2 | Sensitive initial assessment and confidential care plan | A, F
+UC3 C4 | Psychologist sees the assessment and plan without the patient repeating it; dictated summaries; care plan updated; family support sessions with consent | A1.1, D1.3, B2, D3.2, D3.4
+UC3 C5 | Care plan in place during residential treatment; progress available on return | B4
+UC3 D6 | Plan reviewed with the inpatient team, psychiatrist, case worker, patient and spouse after discharge | B4.3, B5, A3.3
+UC3 E1 | Couple session about adoption | D3.1
+UC2 | A parent's private counselling session | D3.3
+Appendix D 4.1.2, 4.1.3 | Multidisciplinary assessment templates; team summary view | A1, H1
+Appendix D 4.3.1 to 4.3.6 | Care plans and pathways, workflows, views, deterioration alerts, plans from the problem list | B, G, E3, H3, B1.3
+Appendix D 4.4.2 to 4.4.8 | Track services and follow-ups; team communication; family member services; medico-legal separation; panels and caseloads; full pathway | C, H2, D3, D2, H3, E4.4
+Appendix D 4.2.3 to 4.2.8 | Guideline rules, suggested tests, overdue tasks to a work queue | G, C2
+END
+# M. Open questions
+TABLE 900,8732
+# | Question
+M1 | Which NWT clinical practice guidelines and pathways should be built first, and who in NWT HSS approves them?
+M2 | Care plan targets: confirm carePlanDays (14) and reviewIntervalDays (90) per program.
+M3 | Private notes: does NWT want psychotherapy process notes kept apart from the record, and what is the access rule under a legal request (Appendix D 4.4.5 medico-legal record)?
+M4 | Which outcome measures does NWT report today (for example to Greenspace or CIHI), and should WHODAS 2.0 be the functional measure?
+M5 | Residential treatment facilities: can any of them receive the care plan electronically, or is PDF the realistic route (B4.2)?
+M6 | Deterioration thresholds (E3): confirm with NWT mental health clinical leads.
+M7 | WHODAS 2.0 licence: confirm WHO permission to use the 12-item version in Tiger, and whether NWT wants simple (12 to 60) or complex (0 to 100) scoring reported.
+END
+
+# N. Appendix: WHODAS 2.0 12-item form
+A Profile form for WHODAS 2.0, 12-item version, built for the demo because no existing Profile form was found (Mental health intake and screening PRD, Appendix N). It lets the demo record the functional measure in E1.3 before the built-in tool is configured; the built-in tool remains the requirement.
+## N1. Where the files are
+TABLE 2400,7232
+What | Location
+Form file | Form Template - WHODAS 2.0 12-item V1.0.1.jfa
+Shared copy | SharePoint, Intrahealth All Employees > Shared Documents > Product Management > Tiger > PRDs > Mental Health > Supporting files > Screening Forms ;; https://welllifestyles.sharepoint.com/sites/Intrahealth-All-Employees/Shared%20Documents/Product%20Management/Tiger/PRDs/Mental%20Health/Supporting%20files/Screening%20Forms
+Working copy and build | Repository folder Customers/Tiger/Supporting files/Screening forms; the build script, macros and tests are in its src folder
+END
+## N2. What the form does
+TABLE 1000,8632
+ID | Rule
+N2.1 | Header: collection occasion (Assessment, Care plan review, Episode end) and date assessed. The date defaults to today on a new form.
+N2.2 | Items S1 to S12, asked as "In the past 30 days, how much difficulty did you have in:", each answered None, Mild, Moderate, Severe, or Extreme or cannot do.
+N2.3 | Days questions H1 to H3: days with difficulties, days totally unable to carry out usual activities, and days with reduced activities. Each is optional, a whole number from 0 to 30; H2 plus H3 cannot be more than 30.
+N2.4 | Simple scoring: None 1 to Extreme or cannot do 5, summed to a score of 12 to 60. The score and the count of unanswered items update on every answer, and the score shows only when all 12 are answered.
+N2.5 | Save is blocked until the occasion, the date and all 12 items are complete and the days are valid. One message lists everything missing.
+N2.6 | Every field saves to its own form field: the occasion, the date, each item (stored as 1 to 5), H1 to H3 and the score.
+END
+## N3. Build notes
+TABLE 2400,7232
+Item | Detail
+Built from | The K-10 Assessment form's layout and standard form settings. Its own macros, field ids (910111 to 910158) and form GUID, so nothing links back to the K-10 form
+Tested | Scoring and save checks run offline under cscript (10 tests pass); file structure checked. Not yet imported into Profile
+Folder | Mental Health Screening
+Score field | Saved as text. Graphing the score over time needs a numeric field set up in the Profile form designer
+Licence | WHODAS 2.0 (c) World Health Organization. Use under the WHO terms of use; to be confirmed (M7)
+END

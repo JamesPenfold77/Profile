@@ -1,0 +1,11 @@
+' Opens the WebView2 bridge page so external.Profile can be scripted over DevTools.
+' Run this in a Profile client started with Start-ProfileDebug.ps1.
+' Install-ProfileBridge.ps1 writes a copy with your own bridge.html path filled in.
+
+aURL = "{{BRIDGE_URL}}"
+
+set params = Profile.MakeNavigateToUrlParams
+params.WebView = true
+params.ReloadExisting = True
+
+Profile.NavigateToUrlParam aURL, params

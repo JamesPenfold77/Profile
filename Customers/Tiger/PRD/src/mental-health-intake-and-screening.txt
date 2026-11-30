@@ -1,0 +1,499 @@
+TITLE: Mental health intake and screening: referral intake, standard screening tools, risk alerts and confidential episodes
+SUB: Product Requirements Document  |  Version 1.0  |  26 November 2026  |  Draft for review
+# Goal
+A person who reaches mental health and addictions services, by any route, has their intake recorded once, is screened with standard tools, and is triaged by urgency to the right program and worker. Anyone at risk of harm is recognised during the intake itself, not after it. Everything said at intake stays inside a confidential episode that only the mental health team, and the people the patient approves, can see.
+Targets: complete an intake for an existing patient in 5 minutes or less (not counting the conversation); every intake triaged within its urgency target (Config); 100% of high-risk screens have a recorded safety action before the intake can be closed.
+This is step 1 of the Mental Health PRD set for NWT EV7124 Attachment E, Section 8. Later PRDs cover assessment and the shared care plan, group charting and community programs, Mental Health Act forms, transitions of care and outside agencies (see Scope).
+> How to use this PRD: build every rule in sections A to G, Roles and permissions (R) and Privacy (F), load the seed data in section J, then run the demo script in section K. Every rule has a unique ID; tests and cross-references use these IDs. Section L traces each rule back to the RFP and Use Case 3. Appendix N lists the existing Profile forms for the screening tools.
+# Scope
+TABLE 4816,4816
+In scope | Out of scope
+A: intake from any source (self, NWT811 and the help line, primary care referral, family, school, justice and other agencies), creating a confidential mental health episode ;; B: intake details: reason for contact, coverage (territorial and third-party), safe contact, guardianship, alias, language ;; C: standard screening tools with automatic scoring, severity bands and score trends ;; D: suicide and harm risk screening, safety actions and escalation ;; E: non-clinical and clinical alerts and flags raised at intake ;; F: privacy: confidential episodes, consent to share, confidential notices, masking, break the glass, patient and guardian access ;; G: triage, the intake queue, assignment and booking the first appointment ;; H: youth intake and the move from child to adult services ;; Patient-entered screening (portal and clinic tablet) and offline screening ;; Audit log for the actions in this PRD | Any AI or machine-learning feature (risk prediction, note summaries, suggested triage) ;; Full assessment, diagnosis and the shared multidisciplinary care plan (Mental health assessment and care plan PRD) ;; Group sessions and group charting, community programs (Mental health groups and community programs PRD) ;; Mental Health Act forms, certificates and legal status (Mental Health Act PRD) ;; Residential treatment referral, Medical Travel and transitions to and from hospital (Mental health transitions PRD) ;; Sharing with outside agencies such as Justice, Education and private providers (Outside agencies PRD) ;; Integration with NWT811 and Greenspace (Integration PRD): the demo uses a simulated inbound referral (A1.6) ;; Patient registration, identity and duplicate checks (Patient registration PRD); this PRD only reads and links to them ;; Appointment booking rules and resource scheduling (Scheduling PRD); this PRD only starts the booking (G2.4) ;; The patient portal itself: the demo uses a simulated portal view (F4.5) ;; Billing and funding applications
+END
+# Users
+TABLE 2400,7232
+User | Does in this PRD
+Intake worker | Takes intake calls and walk-ins for the mental health and addictions program, records the intake and runs the first screens. Often a counsellor on intake duty
+Case worker (counsellor, addiction counsellor) | Completes intake and screening with the patient, records safety actions, becomes the assigned worker
+Mental health clinician (psychologist, mental health nurse, psychiatrist) | Screens and re-screens patients on their caseload; receives assigned intakes; reviews patient-entered screens
+Program lead (intake coordinator) | Triages the intake queue, assigns workers, receives high-risk escalations and the overdue triage list
+On-call clinician | Receives high-risk escalations out of hours or when the program lead is unavailable
+Primary care provider (physician, nurse practitioner, community health nurse) | Refers into the program; receives a confidential notice of the referral only when the patient consents (F2.3)
+Clinic clerk | Books the first appointment from a triaged intake; sees coverage and contact details, never screening content
+Privacy officer | Reviews the access log, break-the-glass use and masking requests
+Patient, and parent or legal guardian | Complete pre-visit screens in the portal or on a clinic tablet (C4); see their own results when the clinician releases them (F4)
+END
+The demo build has a role switcher ("Mental health (SIM)") instead of real login, and a user picker for the user being simulated.
+# Roles and permissions
+## Permissions
+TABLE 2400,7232
+Permission | Covers
+View | Open mental health episodes, intakes and screening results for patients in the user's program scope (F1.1)
+Intake | Create and edit intakes, coverage, safe contact and guardian details (A, B)
+Screen | Give screening tools, enter and review patient-entered screens, record safety actions (C, D)
+Triage | Set urgency, accept, waitlist, decline or redirect an intake, assign a worker, reassign (G)
+Break glass | Open a restricted episode the user would not otherwise see, with a reason (F3.3)
+Configure | Programs, screening tools and bands, urgency targets, alert types, crisis message (Config)
+END
+## How would roles be set up (who can do what)
+Yes = allowed. - = not allowed and not shown (R.1).
+TABLE 2636,1166,1166,1166,1166,1166,1166
+Role | View | Intake | Screen | Triage | Break glass | Configure
+Intake worker | Yes | Yes | Yes | - | - | -
+Case worker | Yes | Yes | Yes | Own caseload | - | -
+Mental health clinician | Yes | Yes | Yes | Own caseload | - | -
+Program lead | Yes | Yes | Yes | Yes | Yes | -
+On-call clinician | Yes | - | Yes | - | Yes | -
+Primary care provider | Confidential notice only (F2.3) | Referral only (A1.2) | - | - | Yes | -
+Clinic clerk | Booking details only (G2.4) | - | - | - | - | -
+Privacy officer | Access log only | - | - | - | - | -
+Site administrator | - | - | - | - | - | Yes
+END
+## Rules
+TABLE 1000,8632
+ID | Rule
+R.1 | A permission not marked Yes is not allowed, and its buttons are hidden. If it is called anyway (for example through the API), return "You do not have permission to <action>." and write an audit entry. Permissions are checked on the server.
+R.2 | Nothing is ever hard-deleted. A wrong intake or screen is marked entered-in-error with a reason, is hidden from working lists, and stays readable in the episode history and to the Privacy officer.
+R.3 | "Own caseload" means intakes assigned to the user. Triage on any other intake is not allowed.
+R.4 | Demo build: the role switcher and user picker set the current user. Rules R.1 to R.3 and section F apply to the selected user.
+END
+# Data
+## Patient fields used (read only)
+From the Patient registration PRD: legal and preferred names, date of birth, sex and gender identity, pronouns, health card number and expiry, home community, contact details, preferred language, family links, care team. This PRD adds the episode-level fields below; it never changes the registration record except through the Patient registration PRD's own screens (B1.5).
+## Mental health episode
+TABLE 2400,1700,800,4732
+Field | Type | Req. | Rule
+episodeId | id | auto | One per intake that is accepted, waitlisted or still open. A declined or redirected intake keeps its episode, closed (G2.3)
+program | program | Yes | For example Community Counselling, Addictions, Child and Youth Mental Health, Psychiatry. From Config
+privacy | enum | auto | Always Confidential (F1.2). Restricted when masked (F3.1)
+assignedWorker | provider | No | Set at triage (G2.2)
+careTeam | provider [] | auto | Assigned worker, program lead and anyone added later. Only the care team sees the episode without breaking the glass
+consentToShare | {providerOrRole, scope, from, to}[] | No | Who outside the care team may see what (F2.1)
+episodeAlias | string | No | Preferred name or alias for this episode only (B1.4)
+status | enum | Yes | Open \| Waitlisted \| Active \| Closed
+END
+## Intake
+TABLE 2400,1700,800,4732
+Field | Type | Req. | Rule
+intakeId | id | auto | Unique, never reused
+source | enum | Yes | Self \| NWT811 or help line \| Primary care referral \| Other health referral \| Family or guardian \| School \| Justice \| Other agency
+referralId | id | No | Linked when the intake comes from a referral (A1.2, A1.6)
+reasonForContact | text | Yes | In the person's own words where possible
+presentingConcerns | enum [] | Yes | Depression \| Anxiety \| Alcohol use \| Substance use \| Trauma \| Grief and loss \| Relationship or family \| Thoughts of self-harm \| Psychosis symptoms \| Other. From Config
+substancesUsed | {substance, frequency, lastUse}[] | No | Shown when Alcohol use or Substance use is chosen
+coverage | see B2 | Yes | Territorial plan and third-party coverage
+safeContact | {method, number, okToLeaveMessage, okToIdentifyService, notes} | Yes | B3
+guardian | {personId, relationship, legalAuthority, contactOk} | Cond. | Required when the patient is under ageOfMajority, or an adult with a legal guardian (B4)
+language | {preferredLanguage, interpreterNeeded} | Yes | Defaults from registration
+urgency | enum | auto | Emergent \| Urgent \| Routine. Suggested by the rules in G1.1; the program lead can change it with a reason
+riskLevel | enum | auto | None \| Low \| Moderate \| High, from D1
+state | enum | Yes | Draft \| Submitted \| Triaged \| Accepted \| Waitlisted \| Declined \| Redirected \| Closed
+decisionReason | text | Cond. | Required for Declined and Redirected
+createdBy, createdAt | user, datetime | auto |
+END
+## Other records
+TABLE 2000,4300,3332
+Record | Fields | Rule
+screen | screenId, episodeId, patientId, tool, toolVersion, answers[], score, band, flaggedItems[], enteredBy (Clinician \| Patient \| Guardian), mode (In person \| Phone \| Virtual \| Portal \| Tablet \| Offline), state (Draft \| Final \| Awaiting review \| Entered in error), completedAt, reviewedBy | C1 to C4
+safetyAction | episodeId, screenId, action, details, by, time | D2.2. One or more per High or Moderate risk screen
+alert | alertId, patientId, type, text, severity, scope (Everyone \| Health team \| Mental health care team), from, to, raisedBy, reviewDate | E1
+confidentialNotice | to, episodeId, text, sentAt, consentRef | F2.3
+breakGlass | userId, episodeId, reason, time, minutesGranted | F3.3
+auditEntry | userId, role, time, patientId, episodeId, action, details | Written for every open, create, edit, screen, triage, alert, notice, mask, unmask, break glass, print and export
+END
+## Config
+TABLE 2600,1800,5232
+Key | Default | Rule
+programs | Seed (J) | Per Place of Service. Each program has its own intake queue, lead and on-call list
+urgencyTargets | Emergent 24 hours; Urgent 3 days; Routine 14 days | Time from intake submitted to triaged (G1.3). To be confirmed with NWT HSS
+firstApptTargets | Emergent 1 day; Urgent 7 days; Routine 30 days | Time from triaged to first appointment, for reporting (G3.1). To be confirmed with NWT HSS
+screeningTools | Section C2 | Tools available per program and age band, with versions and bands
+rescreenIntervals | PHQ-9 and GAD-7: 28 days while Active | Creates a recall on the episode (C3.3)
+ageOfMajority | 19 | Age at which guardian access ends and adult rules apply (H1). To be confirmed: NWT age of majority and mental health consent rules
+transitionReviewMonths | 6 | Months before ageOfMajority that a youth episode is flagged for transition review (H2.1)
+expiringCoverageDays | 30 | Coverage expiring within this many days raises a warning (B2.3)
+crisisMessage | Seed (J) | Text shown to a patient who reports risk in the portal or on a tablet (C4.4). Crisis line numbers to be confirmed by NWT HSS
+escalationMinutes | 15 | Time for the program lead to acknowledge a high-risk escalation before it goes to the on-call clinician (D3.2)
+breakGlassMinutes | 60 | How long break-the-glass access lasts (F3.3)
+END
+# A. Starting an intake
+## A1. Sources
+TABLE 1000,8632
+ID | Rule
+A1.1 | "New mental health intake" is available from the patient record, from the program's intake queue and from patient search. It opens the intake form (B) for the chosen program.
+A1.2 | A primary care provider can refer to a program from the patient record. The referral creates an intake in state Submitted with source "Primary care referral", reasonForContact from the referral, and appears in the program's intake queue (G2.1).
+A1.3 | Self-referral and family or guardian calls are entered by the intake worker with source Self or Family or guardian. A family caller is recorded as the source contact, not as the patient's guardian, unless they have legal authority (B4).
+A1.4 | If the person is not registered, the intake worker registers them first with the Patient registration PRD's quick registration, then returns to the intake. If the person will not give identifying details, the intake is saved against an unidentified client record (E3.2) until they do.
+A1.5 | If the patient already has an open episode in the same program, the user is told "An open <program> episode exists, assigned to <worker>" and offered "Add to existing episode" (default) or "Start a new intake".
+A1.6 | Demo build: "NWT811 (SIM)" creates an inbound referral with source "NWT811 or help line", the caller's reason and requested program, as the integration would. It arrives in the intake queue as Submitted.
+END
+## A2. The episode
+TABLE 1000,8632
+ID | Rule
+A2.1 | Saving the first draft of an intake creates a Confidential mental health episode. The intake, every screen, safety action, alert raised in it and document added to it belong to the episode and inherit its privacy (F1.2).
+A2.2 | The patient record shows only "Mental health episode (confidential)" with the program and status to users outside the care team. Nothing else about the episode is visible to them, including the reason, the screens and the worker's name.
+A2.3 | An intake can be saved as Draft at any point and finished later by the same user or another care team member. Drafts older than 2 days are listed on the program lead's queue.
+END
+# B. Intake details
+## B1. Reason, concerns and identity
+TABLE 1000,8632
+ID | Rule
+B1.1 | The form asks, in order: reason for contact, presenting concerns, substances used (if relevant), screening (C), risk (D), coverage (B2), safe contact (B3), guardian (B4), language. The risk section cannot be skipped (D1.1).
+B1.2 | Presenting concerns choose the suggested screening tools (C1.2). For example Depression suggests PHQ-9; Alcohol use suggests AUDIT-C.
+B1.3 | Name, date of birth, health card, home community and pronouns show from registration at the top of the form. They are read-only here.
+B1.4 | The patient can ask for an alias or preferred name for this episode only (for example "Dakotah"). The alias is shown on the episode, the intake queue, appointment lists and letters for the episode; the legal name is still shown to the care team in the header. No second patient record is created.
+B1.5 | "Update registration" opens the Patient registration PRD's edit screen for changes to contact details, pronouns or language, and returns to the intake.
+END
+## B2. Coverage
+TABLE 1000,8632
+ID | Rule
+B2.1 | Territorial coverage: health care plan number and expiry date, read from registration. If missing or expired the intake shows a red "Coverage expired or missing" banner but can still be completed; mental health services are never refused at intake because of coverage.
+B2.2 | Third-party coverage: zero or more entries, each with type (Non-Insured Health Benefits \| Métis Health Benefits \| Private insurance \| Employee assistance program \| Workers' compensation \| Other), insurer, policy or member number, holder, expiry, and notes on what it covers (for example "EAP: 6 sessions").
+B2.3 | Coverage that expires within expiringCoverageDays shows an amber "Coverage expires on <date>" warning on the intake and on the booking screen, so the clerk can help the patient renew (Use Case 3, D1).
+B2.4 | When the chosen program or provider is not covered for this patient (Config: program coverage rules), the intake raises a "Service not covered by NWT" alert (E1.1) and shows the third-party coverage that might apply.
+END
+## B3. Safe contact
+TABLE 1000,8632
+ID | Rule
+B3.1 | Safe contact records how the service may reach the patient: preferred method (Phone \| Text \| Portal message \| Email \| Through a named person), number or address, "OK to leave a message", "OK to say it is the mental health service", and notes (for example "Do not call at home").
+B3.2 | Reminders and messages for this episode use only the safe contact. If "OK to say it is the mental health service" is No, messages say only "<clinic name>" and never the program name.
+B3.3 | Safe contact is per episode and does not change the registration contact details.
+END
+## B4. Parent, guardian and support people
+TABLE 1000,8632
+ID | Rule
+B4.1 | Guardian is required when the patient is under ageOfMajority, or is an adult with a legal guardian or substitute decision-maker on the registration record. It links to the guardian's own patient or contact record (Patient registration PRD family links).
+B4.2 | Each guardian entry records relationship, legal authority (Parent with custody \| Legal guardian \| Custodian (Child and Family Services) \| Substitute decision-maker \| Other), whether they may be contacted, and whether they may see screening results (F4.3).
+B4.3 | Support people (for example a spouse) are recorded separately from guardians, with what they may be told. A support person has no access to the episode unless the patient consents (F2.1).
+B4.4 | When the custodian is Child and Family Services, the intake shows the custody alert (E1.1) and the worker's name and contact from the registration record.
+END
+# C. Screening
+## C1. Giving a screening tool
+TABLE 1000,8632
+ID | Rule
+C1.1 | A screen is given from the intake form, the episode, or the patient record (for patients with an open episode). It shows one question per row with the tool's own answer choices and wording.
+C1.2 | The intake suggests tools from the presenting concerns and the patient's age band (C2). The user can add or remove tools. C-SSRS Screener (or the youth risk screen, H1.2) is always included in an intake and cannot be removed (D1.1).
+C1.3 | The score and severity band are calculated as each answer is entered and shown beside the tool. Unanswered items show "Score incomplete"; a tool is Final only when all required items are answered, or the tool's own rules for missing items allow a score.
+C1.4 | Items that need attention (for example PHQ-9 item 9 above 0) are highlighted in red as soon as they are answered, and start the risk rules in D1.
+C1.5 | A Final screen cannot be changed. A mistake is corrected by marking it entered-in-error with a reason and entering a new screen (R.2).
+C1.6 | Each screen records who entered it, the mode (in person, phone, virtual, portal, tablet, offline) and the time, and shows them on the result.
+END
+## C2. Screening tools and bands
+Starting set for the demo. Every tool, its version, age band and severity bands are configuration (screeningTools), so NWT HSS can change them without a code change. Licensing for each tool must be confirmed before go-live. Existing Profile forms for these tools, and the tools with no form yet, are listed in Appendix N.
+TABLE 1800,1400,3600,2832
+Tool | Ages | Score and bands | Flags and actions
+PHQ-9 (depression) | 18 and over | 0 to 27. Minimal 0 to 4, Mild 5 to 9, Moderate 10 to 14, Moderately severe 15 to 19, Severe 20 to 27 | Item 9 above 0: risk screen required (D1.2)
+PHQ-A (depression, youth) | 11 to 17 | 0 to 27, same bands as PHQ-9 | Item 9 above 0, or "serious thoughts of ending your life" Yes: risk screen required
+GAD-7 (anxiety) | 12 and over | 0 to 21. Minimal 0 to 4, Mild 5 to 9, Moderate 10 to 14, Severe 15 to 21 | -
+AUDIT-C (alcohol) | 18 and over | 0 to 12. Positive at 4 or more for men, 3 or more for women and for any other gender (Config) | Positive: suggest the full AUDIT
+AUDIT (alcohol, full) | 18 and over | 0 to 40. Low risk 0 to 7, Hazardous 8 to 15, Harmful 16 to 19, Possible dependence 20 to 40 | Possible dependence: suggest Addictions program
+DAST-10 (drugs) | 18 and over | 0 to 10. None 0, Low 1 to 2, Moderate 3 to 5, Substantial 6 to 8, Severe 9 to 10 | -
+CRAFFT 2.1 (substance use, youth) | 12 to 21 | Part B score 0 to 6. Positive at 2 or more | Positive: suggest Addictions program and a follow-up visit
+K10 (psychological distress) | 18 and over | 10 to 50. Likely well 10 to 19, Mild 20 to 24, Moderate 25 to 29, Severe 30 to 50 | -
+C-SSRS Screener (suicide risk), recent | 12 and over | Risk level from the answers: see D1.3 | Always given at intake (C1.2)
+END
+## C3. Trends and re-screening
+TABLE 1000,8632
+ID | Rule
+C3.1 | The episode has a "Screening" tab: each tool's scores over time as a table and a line chart, with the band shaded behind the line and the mode of each point (patient-entered points shown as hollow circles).
+C3.2 | The table shows the change since the first screen and since the last one, for example "PHQ-9: 19 to 11 (-8)".
+C3.3 | When a tool has a rescreenInterval, saving a Final screen creates a recall for the next screen on the episode, assigned to the assigned worker. Due and overdue recalls show on the worker's list and on the episode header.
+C3.4 | A user can choose which tools appear on their Screening tab by default and in what order (user preference, Appendix D 1.3.1).
+END
+## C4. Patient-entered screening
+TABLE 1000,8632
+ID | Rule
+C4.1 | The worker can send a screen to the patient (or guardian, B4.2) to complete before a visit, in the portal or on a clinic tablet. The request is tied to the episode and an appointment, and expires after the appointment.
+C4.2 | Patient-entered screens are saved in state "Awaiting review", marked "Patient reported", and are not added to the trends or used for triage until a care team member reviews and accepts them. Accepting makes them Final with enteredBy Patient or Guardian.
+C4.3 | The tablet opens in a locked "patient mode" showing only the assigned screens; returning the tablet to staff needs the staff member's PIN. Nothing else in the record can be seen from patient mode.
+C4.4 | If a patient answer would make the risk level Moderate or High (D1.3), the patient sees crisisMessage straight away, with crisis line numbers and "If you are in danger now, call 911". The portal tells the patient that screens are not monitored around the clock.
+C4.5 | A patient-entered screen that reaches Moderate or High risk creates an urgent task for the assigned worker (or the program lead if none) and an alert on the episode, without waiting for review.
+C4.6 | Screens sent to a guardian for a youth patient are the parent or guardian versions where the tool has one; the youth's own answers are never shown to the guardian unless the clinician releases them (F4.3).
+END
+## C5. Offline screening
+TABLE 1000,8632
+ID | Rule
+C5.1 | Intakes and screens can be completed on an offline mobile device (for example during outreach in a community without connectivity). The device holds only the episodes the user has synced for that trip.
+C5.2 | Scoring, bands and the risk rules (D1) run on the device, so a High risk result shows the safety action screen (D2) offline.
+C5.3 | On reconnection, offline screens sync with mode Offline and the original completion time. High and Moderate risk screens send their escalation (D3) at sync, marked "Recorded offline at <time>".
+C5.4 | Offline data on the device is encrypted and removed from the device after sync, or after 7 days if not synced, after warning the user.
+END
+# D. Risk screening and safety
+## D1. Risk level
+TABLE 1000,8632
+ID | Rule
+D1.1 | Every intake includes a suicide risk screen (C-SSRS Screener, or the youth risk screen for patients under 12, H1.2) and a "Risk to others" question (No \| Yes, with details). An intake cannot be submitted until both are answered or "Unable to assess" is chosen with a reason.
+D1.2 | A screen item that flags risk (for example PHQ-9 item 9 above 0) adds the C-SSRS Screener to the intake if it is not there, and moves the user to it.
+D1.3 | C-SSRS Screener risk level: Low if Yes only to question 1 or 2; Moderate if Yes to question 3, or Yes to question 6 more than 3 months ago; High if Yes to question 4 or 5, or Yes to question 6 in the past 3 months. All No is None.
+D1.4 | "Risk to others" Yes sets the risk level to at least Moderate and raises a safety alert (E1.1).
+D1.5 | The intake's riskLevel is the highest risk level from its screens and the "Risk to others" answer. It shows as a coloured badge on the intake, the episode header and the intake queue: High red, Moderate amber, Low yellow, None grey.
+END
+## D2. Safety actions
+TABLE 1000,8632
+ID | Rule
+D2.1 | When the risk level becomes Moderate or High, the safety action panel opens. It cannot be closed without at least one safety action for High, or a safety action or "Clinical judgement: no action needed" with a reason for Moderate.
+D2.2 | Safety actions: Safety plan started \| Discussed with program lead or on-call clinician \| Means restriction discussed \| Support person contacted \| Same-day appointment booked \| Referred to emergency department \| Mobile crisis or RCMP called \| Other. Each records details, who and when.
+D2.3 | "Safety plan started" opens a short safety plan form (warning signs, coping strategies, people and places for distraction, people to ask for help, professionals and crisis lines, making the environment safe). The patient can be given a printed or portal copy.
+D2.4 | A High risk intake sets urgency to Emergent (G1.1) and cannot be put on a waitlist.
+END
+## D3. Escalation
+TABLE 1000,8632
+ID | Rule
+D3.1 | A High risk result sends an in-app escalation to the program lead straight away, with the patient's name (or alias), program, risk level and the worker's phone number. Screen answers are not shown in the alert text.
+D3.2 | If the program lead does not acknowledge it within escalationMinutes, it goes to the on-call clinician for the program. Each step is logged and the original recipient still sees it.
+D3.3 | Acknowledging records the user, time and any action taken. Escalations show on the program lead's queue until acknowledged.
+END
+# E. Alerts and flags
+## E1. Alert types
+Alerts are shown in the patient header to the users in the alert's scope. Clinical details stay inside the episode; the alert text says only what other staff need to act safely.
+TABLE 2400,1800,5432
+Alert type | Scope | Rule
+Safety: risk to staff | Everyone | Raised from D1.4 or by any care team member, for example "Two staff for home visits". Text is chosen from a list (Config) plus a short free-text note
+Safety: risk to self | Mental health care team | Raised automatically from a High risk screen (D1.3). Ends when a later risk screen is Low or None, or the worker ends it with a reason
+Identity: same name | Everyone | Raised automatically when another active patient has the same first and last name and date of birth within 1 year (Patient registration PRD duplicate rules). Shows "Same name as another patient: check date of birth and health card"
+Service not covered by NWT | Health team | Raised from B2.4. Shows the program or provider and "Check third-party coverage"
+Coverage expiring | Health team | Raised from B2.3. Ends when coverage is renewed
+Custody or guardianship | Health team | Raised from B4.4, for example "In care of Child and Family Services: contact <worker> before releasing information"
+Confidential episode | Health team | Shows "Mental health episode (confidential)" only, when the patient consents to it being visible (F2.2). Never shows the program for a Restricted episode
+END
+## E2. Alert rules
+TABLE 1000,8632
+ID | Rule
+E2.1 | Alerts show as coloured icons in the patient header; hovering or tapping shows the text. Safety alerts also show on the appointment list and the intake queue.
+E2.2 | Opening a record with a Safety alert shows a pop-up once per user per day: the alert text and "Acknowledge". Acknowledging is logged.
+E2.3 | Every alert has a review date (default 90 days). Alerts past their review date are listed for the assigned worker to review, end or extend.
+E2.4 | Ending or changing an alert records who, when and why. Ended alerts stay in the alert history.
+END
+# F. Privacy and consent
+Tiger must give at least the privacy protection Profile gives today. The rules below are built and tested like the rest of this PRD.
+## F1. Scope and confidential episodes
+TABLE 1000,8632
+ID | Rule
+F1.1 | Program scope: users see intakes, episodes and screens only for programs they belong to (through their Place of Service and program membership), plus episodes where they are on the care team or in consentToShare.
+F1.2 | Every mental health episode is Confidential. Its content is left out of patient search results, the patient summary, worklists, reports and exports for anyone outside F1.1 (A2.2).
+F1.3 | Medications started for mental health or addiction are on the patient's medication list as normal, so interaction checking always works. Their link to the episode, and the episode's notes, stay confidential.
+F1.4 | No health data where it does not belong: no names, screening content or risk levels in URLs, browser titles, notification text on a locked screen, error messages or analytics.
+END
+## F2. Consent to share
+TABLE 1000,8632
+ID | Rule
+F2.1 | At intake the worker explains confidentiality and records the patient's choices: who outside the care team may see the episode (named providers or roles, for example "Primary care team"), what they may see (Existence only \| Summary and care plan \| Everything), and for how long.
+F2.2 | "Existence only" lets the named people see the Confidential episode alert (E1.1) and the program, nothing else.
+F2.3 | A confidential notice can be sent to a named provider when the patient consents (for example the nurse practitioner told of a residential treatment referral "in case supports are needed before departure", Use Case 3 C3). The notice says only what the worker types and links to nothing they cannot see.
+F2.4 | Consent can be changed or withdrawn at any time; withdrawal takes effect straight away and is logged. Content already sent in a notice is not recalled; the log shows what was sent.
+F2.5 | Without consent to share, a provider outside the care team who refers to the program sees only that their referral was received and its status (Accepted, Waitlisted, Declined, Redirected), not the episode.
+END
+## F3. Masking and break the glass
+TABLE 1000,8632
+ID | Rule
+F3.1 | A patient can ask Health Records to mask an episode. A masked episode becomes Restricted: it is hidden from everyone except the current care team, including the "Confidential episode" alert and the program name (Use Case 3 E2).
+F3.2 | Masking can also be applied to a single screen, document or alert in an episode. Masked items show as "Restricted item" to users who cannot see them.
+F3.3 | A user with Break glass who opens a Restricted episode is asked for a reason (Emergency care \| Patient safety \| Other with text). Access lasts breakGlassMinutes and shows a red "Break the glass" banner.
+F3.4 | Every break-the-glass use is logged and sent to the Privacy officer's "Break the glass" report the same day, and the assigned worker is notified.
+F3.5 | Locked file: when a youth in Child and Family Services care ages out (H2.3), or on Privacy officer request, an episode can be locked so even the former care team must break the glass.
+END
+## F4. Patient and guardian access
+TABLE 1000,8632
+ID | Rule
+F4.1 | Screening results and intake notes are not shown in the portal unless a care team member releases them.
+F4.2 | A clinician can mark any document or screen "Not for patient or guardian access" with a reason (for example where access could cause harm). It is never shown in the portal, even if the episode is released.
+F4.3 | Guardians see a youth patient's mental health information only when the guardian entry allows it (B4.2) and the clinician releases it. A youth's own answers to screens are never shown to a guardian by default.
+F4.4 | When the patient reaches ageOfMajority, all guardian access to the episode ends automatically (H2.2).
+F4.5 | Demo build: "Portal view (SIM)" shows what the patient and a guardian would see.
+END
+## F5. Profile parity
+TABLE 4816,4816
+Profile today | Tiger
+Case Management: case types, case manager, multidisciplinary care team, case privacy | Mental health episode with program, assigned worker, care team and Confidential privacy (A2, F1)
+Referral Decision (Pending, Accepted, Declined) and Status (Open, Closed); converting a referral to a case | Intake states and triage decisions (G2), inbound referral to intake (A1.2)
+Custom forms (web and JFA) with scoring, for example K10 and PHQ-9 | Built-in screening tools with configurable scoring and bands (C2)
+Flowsheets and trend graphs for assessment scores | Screening tab with table and chart (C3)
+Interventions and recalls | Re-screen recalls (C3.3)
+Patient warnings and alerts | Alert types and rules (E)
+Privacy rights, "private to" and case-level privacy; break-glass override, audited | Confidential and Restricted episodes, masking, break the glass (F1, F3)
+Referral intake by place of service and provider group | Intake queue per program (G2.1)
+Offline deployment | Offline screening (C5)
+Medical record audit | Access log (auditEntry)
+END
+# G. Triage and the intake queue
+## G1. Urgency
+TABLE 1000,8632
+ID | Rule
+G1.1 | Suggested urgency: Emergent if riskLevel is High or a presenting concern is Psychosis symptoms; Urgent if riskLevel is Moderate, or any tool is in its most severe band; Routine otherwise.
+G1.2 | The program lead can change the urgency with a reason. Changing an Emergent intake to a lower urgency needs a safety action recorded first (D2.4).
+G1.3 | Each intake shows the time left to its triage target (urgencyTargets). Overdue intakes are red and are listed for the program lead.
+END
+## G2. Intake queue and decisions
+TABLE 1000,8632
+ID | Rule
+G2.1 | Each program has an intake queue showing: patient name (or alias), age, source, urgency, risk badge, top screen results (tool and band), time waiting, assigned worker and state. Sort: Emergent, then Urgent, then Routine; oldest first within each.
+G2.2 | Triage decisions: Accept and assign a worker \| Waitlist \| Decline \| Redirect to another program or service. Every decision records who, when and a note; Decline and Redirect need a reason from a list plus text.
+G2.3 | Redirect moves the intake and its screens to the other program's queue without re-entry, and adds the other program's team to the care team only after they accept it. The original episode stays closed with a link.
+G2.4 | Accept offers "Book first appointment", which opens the Scheduling PRD's booking with the patient, program, assigned worker and urgency filled in, and the safe contact for reminders (B3.2). The clerk sees only the booking details: name or alias, program, worker, urgency and safe contact.
+G2.5 | The referrer is told the decision (F2.5). A declined self-referral generates a letter or portal message to the patient with the reason and other services, using the safe contact.
+G2.6 | A waitlisted intake keeps its urgency target for the first appointment; the program lead can re-screen and re-triage at any time.
+END
+## G3. Reporting
+TABLE 1000,8632
+ID | Rule
+G3.1 | Intake report per program and date range: intakes by source, presenting concern, urgency, risk level and decision; median and 90th percentile time to triage and to first appointment against targets.
+G3.2 | Screening report: count and band distribution per tool; mean change between first and latest scores for episodes with two or more Final screens.
+G3.3 | Reports show counts only. Patient names appear only for users who could open those episodes (F1.1).
+END
+# H. Youth and the move to adult services
+## H1. Youth intake
+TABLE 1000,8632
+ID | Rule
+H1.1 | The intake form picks the age band from the date of birth on the intake date: Child (under 12), Youth (12 to ageOfMajority minus 1), Adult. Tools suggested follow the band (C2).
+H1.2 | For children under 12, the C-SSRS Screener is replaced by a clinician-completed youth risk screen (Config) and the parent or guardian version of tools where one exists.
+H1.3 | The worker records the youth's capacity to consent for this episode: Capable \| Not capable, guardian consents \| Not yet assessed. Consent to share (F2) is given by whoever has authority. The legal rules are confirmed by the NWT privacy office before go-live.
+H1.4 | A capable youth can ask that their guardian is not told about the episode. The worker records the request; the guardian's access (B4.2) is set to No and the episode is hidden from the guardian in the portal (F4.3).
+END
+## H2. Child to adult
+TABLE 1000,8632
+ID | Rule
+H2.1 | transitionReviewMonths before ageOfMajority, an open youth episode is flagged "Transition review due" and a task is created for the assigned worker: review with the youth, choose an adult program and worker, and record the plan.
+H2.2 | On the date the patient reaches ageOfMajority: guardian access ends (F4.4), adult tools become the defaults, and consent to share is asked of the patient at their next visit ("Confirm consent as an adult").
+H2.3 | Transfer to an adult program uses Redirect (G2.3) with the youth screens, alerts and trends carried over, so the adult team sees the history without re-screening.
+H2.4 | A youth leaving Child and Family Services care at ageOfMajority is offered a locked file (F3.5), recorded with the youth's choice.
+END
+# I. Edge cases
+TABLE 900,3400,5332
+ID | Case | Expected behaviour
+I1 | Person calls but will not give their name | Intake saved against an unidentified client record (A1.4). Screens and risk rules still run. Merging later keeps all items in the episode
+I2 | Caller is a family member worried about an adult who has not agreed to services | Intake source Family or guardian, state Draft, no screens about the patient. Program lead decides next steps; no episode content is shared with the caller
+I3 | High risk screen and the patient leaves before a safety action is recorded | User records "Patient left" as the safety action with details; D3 escalation still sent; urgent task created to follow up
+I4 | Patient-entered screen in the portal at 2 am shows High risk | Patient sees crisisMessage (C4.4); urgent task and alert created (C4.5); on-call escalation (D3) per Config. No promise of an immediate response is made
+I5 | Two screens of the same tool on the same day | Both kept; the trend shows both; the later one is used for triage
+I6 | Patient has an alias and the clerk searches by legal name | Search finds the patient by legal name; the episode and its appointments show the alias (B1.4)
+I7 | Guardian completes the portal screen for a capable youth who asked for privacy | Not possible: H1.4 removed the guardian's access to the episode, so no request can be sent to them
+I8 | Offline screen synced 3 days late with High risk | Escalation sent at sync, marked "Recorded offline at <time>"; the episode shows when the safety action was recorded on the device (C5.3)
+I9 | Patient turns ageOfMajority while an intake is in Draft | The intake switches to adult rules on save; guardian fields become optional; the worker is told "Patient is now an adult: confirm consent" (H2.2)
+I10 | Referrer has no Tiger account (for example a private counsellor in Alberta) | Intake source Other agency; the decision letter is generated for posting or fax (G2.5)
+END
+# J. Seed data
+Fictional people. The names follow the personas in EV7124 Attachment C (Use Case 3). Clinics follow the other Tiger PRD seeds, plus Yellowknife. demoToday is 25 November 2026.
+## Programs and clinics
+TABLE 2400,2400,4832
+Program | Place of Service | Lead and on-call
+Community Counselling | Yellowknife (YKC) | Lead: Morgan Lee. On-call: Dr. Ruth Okpik
+Addictions | Yellowknife (YKC) | Lead: Morgan Lee. On-call: Dr. Ruth Okpik
+Child and Youth Mental Health | Inuvik (INU) | Lead: Chris Firth. On-call: Dr. Sam Ito
+Psychiatry | Yellowknife (YKC) | Lead: Dr. Ruth Okpik
+END
+## Users
+TABLE 2600,2400,4632
+User | Role | Notes
+Kim Tanaka | Case worker (addiction counsellor), YKC | Community Counselling and Addictions
+Greg Arden | Mental health clinician (clinical psychologist), YKC | Community Counselling
+Morgan Lee | Program lead, YKC | Community Counselling and Addictions
+Dr. Ruth Okpik | Mental health clinician (psychiatrist), on-call clinician | YKC
+Pat Cardinal | Intake worker, YKC |
+Dana Wu | Primary care provider (nurse practitioner), YKC primary care | Not in any mental health program
+Lou Martin | Clinic clerk, YKC |
+Chris Firth | Program lead, INU | Child and Youth Mental Health
+Privacy officer | Privacy officer |
+END
+## Patients
+TABLE 2200,2600,2600,2232
+Patient | Details | Starting state | Used in
+Sage, 28 y, gender diverse (they/them), YKC | Alias for this episode: Dakotah. Spouse Shawn as support person. NWT health care plan expires 10 Dec 2026. Employee assistance program: 6 sessions | No episode | Steps 1 to 10
+Shawn, 30 y, M, YKC | Sage's spouse | Support person only | Steps 3, 9
+Taylor Beaulieu, 18 y 4 m, F, INU | Open Child and Youth Mental Health episode with Chris Firth. Guardian: parent, may see results. In care of Child and Family Services until 19 | Transition review not yet due | Steps 13 to 15
+Sage Morin, 31 y, F, INU | Same name check: an existing patient "Sage Morin", 32 y, also at INU | No episode | Step 12
+END
+## Crisis message (seed)
+"If you are thinking about suicide or are in danger now, call 911. You can talk to someone at any time on the NWT Help Line. Your answers are not checked by staff around the clock." Line numbers to be confirmed by NWT HSS (Config).
+# K. Demo script and acceptance tests
+Run in order on a fresh seed. Use the user picker for each step's user. Story steps follow Use Case 3 (C1 to C4, D1 and E2).
+TABLE 500,3300,4632,1200
+# | Do | Expect | Rules
+1 | In NWT811 (SIM), send an addiction help line referral for Sage to Addictions, YKC | Intake for Sage in the Addictions queue, state Submitted, source NWT811 or help line. Morgan Lee's queue shows it | A1.6, G2.1
+2 | As Kim Tanaka, open the intake. Set alias Dakotah, concerns Alcohol use and Depression | Alias shows on the intake and queue. PHQ-9, AUDIT-C and C-SSRS Screener suggested; C-SSRS cannot be removed | B1.4, B1.2, C1.2
+3 | Record coverage and safe contact: Text, OK to leave a message, not OK to say it is the mental health service. Add Shawn as support person | Amber "Coverage expires on 10 Dec 2026" warning; EAP listed as third-party coverage. Shawn has no access to the episode | B2.2, B2.3, B3.1, B4.3
+4 | Enter PHQ-9 with total 19 and item 9 = 1 | Band Moderately severe; item 9 highlighted; the user is moved to the C-SSRS Screener | C1.3, C1.4, D1.2
+5 | Enter C-SSRS: Yes to questions 1, 2 and 3, No to 4, 5 and 6. Enter AUDIT-C = 9 | Risk Moderate, amber badge; safety action panel opens. AUDIT-C Positive; full AUDIT suggested | D1.3, D2.1, C2
+6 | Try to submit without a safety action. Then record "Safety plan started" and "Discussed with program lead" | Blocked first. Then submitted with urgency Urgent suggested | D2.1, D2.2, G1.1
+7 | Record consent to share: Primary care team, Existence only. Send a confidential notice to Dana Wu: "Referred to residential treatment; contact Kim if supports needed" | Consent saved and logged | F2.1, F2.3
+8 | As Dana Wu, open Sage's record | Sees the Confidential episode alert and the notice only. No screens, reason or worker visible. Searching for "alcohol" does not find the episode | F1.2, F2.2, A2.2
+9 | As Morgan Lee, triage: Accept, assign Kim, Book first appointment. As Lou Martin, view the booking | Booking prefilled; Lou sees name or alias, program, worker, urgency and safe contact only. Reminder text says only the clinic name | G2.2, G2.4, B3.2
+10 | As Kim, send a PHQ-9 to Sage's portal. In Portal view (SIM) as Sage, answer it with total 11, item 9 = 0 | Screen state Awaiting review, not in the trend. After Kim accepts: trend shows 19 to 11 (-8); a re-screen recall due in 28 days | C4.1, C4.2, C3.1, C3.2, C3.3
+11 | In Portal view (SIM) as Sage, complete a C-SSRS with Yes to question 4 | Patient sees the crisis message at once. Urgent task for Kim; alert on the episode. Escalation to Morgan Lee; after escalationMinutes (demo: 1 minute) it goes to Dr. Ruth Okpik | C4.4, C4.5, D3.1, D3.2
+12 | Register a new Sage Morin, 31 y, at INU, and start an intake | Identity: same name alert in the header for both patients | E1.1
+13 | As Health Records, mask Sage's (Dakotah's) episode. As Dana Wu, open the record | Episode alert and program are gone. Dana breaks the glass with reason Emergency care: red banner; Privacy officer's report lists it; Kim is notified | F3.1, F3.3, F3.4
+14 | Check Taylor Beaulieu's episode, then advance the demo clock 2 months (Taylor is now 6 months from 19) | No flag before; after: Transition review due flag and a task for Chris Firth | H2.1
+15 | Advance to Taylor's 19th birthday. Open Portal view (SIM) as Taylor's parent | Parent sees nothing from the episode. Taylor's next visit asks "Confirm consent as an adult"; a locked file is offered | H2.2, F4.4, H2.4, F3.5
+16 | Redirect Taylor's episode to Community Counselling, YKC | Screens, alerts and trends visible to the YKC team after they accept; no re-entry | H2.3, G2.3
+17 | As Privacy officer, open the access log for Sage | Every open, screen, consent change, notice, mask and break-the-glass entry is listed | auditEntry, F3.4
+END
+# L. Traceability
+## RFP Attachment E, Section 8
+TABLE 1600,4400,3632
+Item | What the RFP asks | Covered by
+8a | Intake and screening, territorial and third-party coverage, contact information, guardianship; booking (multiple providers) and patient updates before follow-up | A, B, C, G2.4, C4. Booking rules and virtual follow-up: Scheduling PRD
+8b, 8c | Standardised assessment, screening and tracking tools; measure and act on outcome measures | C2, C3, G3.2. Full assessment and pathway: Assessment and care plan PRD
+8d | Transition from child to adult | H
+8e | Non-clinical alerts (safety, same name identity, services not covered by NWT) | E1
+8g | Offline mobile documentation | C5
+8k | Flags and alerts to a care provider | D3, E, C4.5
+8n | Privacy within a specialty and facility; break the glass; locking a file for a child aging out of care | F1, F3, H2.4
+8o | Making documentation inaccessible to patients or guardians | F4.2, F4.3
+8p | Parent and legal guardian on the patient's file | B4
+8q | Patient and family entering outcomes and symptoms | C4
+8f, 8i, 8j, 8l, 8m, 8r, 8s, 8h | Care plan, orders, Mental Health Act forms, groups, community programs, outside agencies | Later Mental Health PRDs (see Scope)
+END
+## Use Case 3 and Appendix D
+TABLE 1600,4400,3632
+Source | Point | Covered by
+UC3 B1, B2 | Alias for one interaction without a second chart | B1.4, I6
+UC3 C1 | NWT811 routes to the addiction help line and books a first session | A1.6, G2.4
+UC3 C2 | Sensitive assessment; confidential, shared only with approval | C, F1, F2
+UC3 C3 | Nurse practitioner gets a confidential notice of the referral, with consent | F2.3
+UC3 C4 | Psychologist on the mental health team sees the history without the patient repeating it | Care team (Data), G2.3
+UC3 D1 | Coverage expiring, renewed at the clinic | B2.3, E1.1
+UC3 D2 to D4 | Interaction checking needs the complete medication list | F1.3
+UC3 E2 | Patient asks Health Records to mask the care plan | F3.1
+Appendix D 1.3.1 | Screening parameters, standard and organisational templates, trends, user views | C2, C3.1, C3.4
+Appendix D 1.4.3, 1.4.5 | Referral acknowledgement and status; intake by specialty and region | G2
+Appendix D 3.1.27 | Masking at chart, item and visit level | F3
+END
+# M. Open questions
+TABLE 900,8732
+# | Question
+M1 | Urgency and first appointment targets (urgencyTargets, firstApptTargets): what are the NWT HSS standards for each program?
+M2 | Age of majority and consent: confirm ageOfMajority (seeded as 19) and the rules for a youth's capacity to consent to mental health care in the NWT.
+M3 | Which screening tools does NWT HSS use today in each program, and which licences does it hold (for example DAST-10, CRAFFT)? Is the K10 used, or only PHQ-9 and GAD-7?
+M4 | Are portal screens expected to be monitored out of hours? If not, confirm the crisis message wording and line numbers.
+M5 | Should the Confidential episode alert be visible to the whole health team by default, or only with consent (F2.2 assumes consent)?
+M6 | Greenspace (Community Counselling Program): which measures flow between Greenspace and Tiger, and in which direction (Integration PRD)?
+M7 | Appendix D 1.3.1: the submitted Profile response describes diacritics, not intake and screening. Correct the response before the next submission.
+END
+
+# N. Appendix: existing Profile screening forms
+Existing Profile form templates that match the screening tools in C2 and the youth risk screen in H1.2. They were found in the Demo 009 environment form library and copied unchanged. Each file's content matches the copy in its source bundle. They show how the tools look and score in Profile today and can be reused or adapted for the demo; the built-in tools in C2 remain the requirement.
+## N1. Where the files are
+TABLE 2400,7232
+What | Location
+Form files (.jfa) | SharePoint, Intrahealth All Employees > Shared Documents > Product Management > Tiger > PRDs > Mental Health > Supporting files > Screening Forms ;; https://welllifestyles.sharepoint.com/sites/Intrahealth-All-Employees/Shared%20Documents/Product%20Management/Tiger/PRDs/Mental%20Health/Supporting%20files/Screening%20Forms
+This PRD, when finalised | SharePoint, Intrahealth All Employees > Shared Documents > Product Management > Tiger > PRDs > Mental Health ;; https://welllifestyles.sharepoint.com/sites/Intrahealth-All-Employees/Shared%20Documents/Product%20Management/Tiger/PRDs/Mental%20Health
+Working copies | Repository folder Customers/Tiger/Supporting files/Screening forms, with a README of this appendix
+END
+## N2. Forms found
+TABLE 1500,2800,1300,1000,3032
+PRD tool | Form file | Source folder | Match | Notes
+PHQ-9 | Form Template - Patient Health Questionnaire-9 Accession.jfa | Accession Provider | Full | 9 items with 0 to 3 answers, total score and the functional difficulty question
+AUDIT (full) | Form Template - Alcohol Screen Audit.jfa | Assessment Forms | Full | All 10 items (form version 2.0), with supplementary questions and score
+AUDIT-C | Same file as AUDIT | Assessment Forms | Partial | AUDIT-C is items 1 to 3 of the AUDIT. There is no separate AUDIT-C form or AUDIT-C score
+K10 | Form Template - K-10 Assessment.jfa | Assessment Forms | Full | 10 items, score, unanswered count, collection occasion (form version 1.2.2) and a score graph
+CRAFFT 2.1 | Form Template - Substances Use Assessment CRAFFT.jfa | CYMH | Partial | The original 6-question CRAFFT (Car, Relax, Alone, Forget, Friends, Trouble) plus 9 open youth substance questions. No CRAFFT 2.1 Part A (days of use) and no Part B score
+Youth risk screen (H1.2) | Form Template - TASR-AM.jfa | CYMH | Candidate | Tool for Assessment of Suicide Risk, Adolescent Version Modified. Clinician-completed, but designed for adolescents, while H1.2 covers children under 12. Uses a 6-item KADS score (KADS form not copied)
+END
+## N3. Tools with no form
+TABLE 1500,8132
+PRD tool | Notes
+PHQ-A | No adolescent PHQ form. The Kutcher Adolescent Depression Scale (CYMH, KADS) is a youth depression alternative
+GAD-7 | No form. Only a link to a GAD-7 resource in the BC Adult Mental Health form, and the two GAD-2 questions in the Heart Failure Patient Questionnaire
+DAST-10 | No form
+C-SSRS Screener | No form. The Suicidal Ideation Attributes Scale (Assessment Forms, SIDAS) is the nearest adult suicide screen
+END
+> These forms were built for other customers (British Columbia, New Zealand and Australian programs). Before use in Tiger, check wording, scoring, branding and licensing against the bands in C2.

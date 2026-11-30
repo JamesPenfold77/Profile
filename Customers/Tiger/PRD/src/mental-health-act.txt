@@ -1,0 +1,290 @@
+TITLE: Mental Health Act: legal forms, certificates, patient rights, Review Board and Assisted Community Treatment
+SUB: Product Requirements Document  |  Version 1.0  |  25 November 2026  |  Draft for review
+# Goal
+Every legal step taken under the NWT Mental Health Act is recorded on the right form, by a person allowed to sign it, within its time limit, and with the patient told their rights. Anyone caring for the patient can see their current legal status at a glance, and nobody loses track of a certificate that is about to expire. People under Assisted Community Treatment are supported in their own community with a Community Treatment Plan the whole team can follow.
+Targets: no certificate expires without a decision recorded (renew, discharge, change to voluntary); rights notice recorded for 100% of certificates; current legal status visible in the patient header within 1 minute of a form being signed.
+This is step 4 of the Mental Health PRD set for NWT EV7124 Attachment E, Section 8 (item 8m). It uses the episode, privacy and care plan rules of the Mental health intake and screening PRD ("Intake PRD") and the Mental health assessment and care plan PRD ("Care plan PRD").
+> Legal basis: NWT Mental Health Act (in force 1 September 2018) and its six regulations, including the Mental Health Forms Regulations. Facts in this PRD come from the GNWT Health and Social Services public pages on the Act. Form numbers, exact form content and any time limit marked "to confirm" must be checked against the Act and the Forms Regulations by NWT HSS before build. Every form and time limit is configuration, not code (Config).
+> How to use this PRD: build every rule in sections A to H, Reports (RP) and Roles and permissions (R), load the seed data in section J, then run the demo script in section K. Every rule has a unique ID; tests and cross-references use these IDs.
+# Scope
+TABLE 4816,4816
+In scope | Out of scope
+A: the Mental Health Act form library: every form in the Forms Regulations, built from configuration, with who may sign, required fields and time limits ;; B: legal status: voluntary, 24-hour hold, involuntary assessment, involuntary admission, renewal, Assisted Community Treatment, and the timeline of each patient's status ;; C: certificate timers, expiry warnings and the examinations the Act requires ;; D: patient rights: rights notices, person to be notified, lawyer contact, substitute decision makers ;; E: Mental Health Act Review Board applications and decisions ;; F: privacy of legal records ;; G: Assisted Community Treatment and the Community Treatment Plan ;; H: apprehension, conveyance and transfer records ;; Reports to the Department of Health and Social Services ;; Audit log | Any AI or machine-learning feature ;; Inpatient orders, bed management and hospital census at designated facilities (hospital information system) ;; Legal advice: Tiger records what was done and when; it does not decide whether the legal criteria are met ;; The Review Board's own case management and hearings; Tiger records applications sent and decisions received ;; Medical Travel and transport booking (Scheduling PRD); this PRD records conveyance and transfer only ;; Court orders under other Acts (for example the Criminal Code or child and family services law) beyond recording them as legal documents (A3)
+END
+# Users
+TABLE 2400,7232
+User | Does in this PRD
+Physician and psychiatrist | Examine patients and sign the certificates the Act allows them to sign; appoint substitute decision makers
+Nurse practitioner and other health professional allowed by the Act | Sign the forms the Act and regulations allow (to confirm per form, A1.3)
+Mental health nurse, case worker | Give rights notices, record who is to be notified, support the patient and family, take part in the Community Treatment Plan
+Facility Mental Health Act coordinator (health records) | Checks forms are complete, sends notices and Review Board applications, tracks deadlines for the facility
+ACT team (doctor, nurse, social worker, community supports) | Carry out and review the Community Treatment Plan (G)
+Substitute decision maker | Makes treatment decisions for a patient who cannot; may apply to the Review Board. No Tiger access; recorded as a person (D3)
+Privacy officer | Reviews access to legal records
+Department reporting analyst | Runs de-identified Mental Health Act reports
+END
+The demo build has the role switcher and user picker from the earlier Mental Health PRDs.
+# Roles and permissions
+## Permissions
+TABLE 2400,7232
+Permission | Covers
+View legal status | See the patient's current legal status badge and its expiry (B3.1). Given to every clinical user
+View legal record | Open the forms, certificates, rights notices and Review Board records
+Complete | Fill in and sign forms the user's profession is allowed to sign for that form (A1.3)
+Coordinate | Check, file, send and track forms, notices and applications; record Review Board decisions
+ACT | Create and update Community Treatment Plans; record ACT reviews
+Configure | Form library, time limits, signer rules, facilities, notice templates
+END
+## How would roles be set up (who can do what)
+Yes = allowed. - = not allowed and not shown (R.1).
+TABLE 2636,1166,1166,1166,1166,1166,1166
+Role | View legal status | View legal record | Complete | Coordinate | ACT | Configure
+Physician, psychiatrist | Yes | Yes | Per form (A1.3) | - | Yes | -
+Nurse practitioner | Yes | Yes | Per form (A1.3) | - | Yes | -
+Mental health nurse, case worker | Yes | Yes | Rights notice and notification forms only | - | Yes | -
+MHA coordinator | Yes | Yes | - | Yes | - | -
+Any other clinical user | Yes | - | - | - | - | -
+Privacy officer | - | Access log only | - | - | - | -
+Site administrator | - | - | - | - | - | Yes
+END
+## Rules
+TABLE 1000,8632
+ID | Rule
+R.1 | A permission not marked Yes is not allowed, and its buttons are hidden. If it is called anyway, return "You do not have permission to <action>." and write an audit entry. Permissions are checked on the server.
+R.2 | Signed legal forms can never be changed or deleted. A mistake is corrected by a correcting form or a note of correction, signed by an allowed signer; both stay on the record.
+R.3 | "Per form": a user can sign a form only if their profession is in that form's signer list (A1.3) and their licence is current in the provider register. Otherwise the Sign button is hidden and the form can be saved as Draft only.
+END
+# Data
+TABLE 2000,4300,3332
+Record | Fields | Rule
+mhaForm | formId, formType, version, patientId, episodeId, facility, fields{}, signer, signerProfession, signedAt, examinedAt, state (Draft \| Signed \| Filed \| Superseded \| Corrected), linkedForms[], attachments[] | A
+legalStatus | statusId, patientId, status, basisFormId, facility, start, expires, endedAt, endReason | B. One current status per patient; history kept
+examination | patientId, statusId, examiner, time, outcome, note | C2
+rightsNotice | statusId, givenBy, givenAt, method (Verbal and written \| Written only \| Interpreter), language, patientResponse, personToNotify, notifiedAt, lawyerContact | D1, D2
+sdm | patientId, personId, relationship, appointedBy, appointedAt, certificateFormId, contactedWithin12Months (bool), state (Active \| Ended) | D3
+reviewApplication | applicationId, patientId, applicant, applicantRole (Patient \| SDM \| Other), subject, sentAt, hearingDate, decision, decisionDate, decisionDocument | E
+communityTreatmentPlan | ctpId, patientId, statusId, agreements[], team[], signatures[], reviewDates[], state (Draft \| Signed \| Active \| Ended) | G
+conveyance | patientId, formId, from, to, by (Peace officer \| Health staff \| Medevac \| Family \| Other), requestedAt, departedAt, arrivedAt, notes | H
+auditEntry | userId, role, time, patientId, action, details | Every open, draft, sign, file, send, print and export of a legal record
+END
+## Config
+TABLE 2600,1800,5232
+Key | Default | Rule
+formLibrary | Seed (J) | Each form type: name, regulation reference and form number (to confirm), fields, required fields, signer professions, whether an examination time is required, status it creates, time limit, linked notices
+designatedFacilities | Seed (J) | Facilities designated under the Designation of Facilities Regulations
+voluntaryHoldHours | 24 | Hold of a voluntary patient who wants to leave, while a doctor decides (B1.2)
+assessmentHours | 72 | Certificate of Involuntary Assessment (B1.3)
+admissionDays | 30 | Certificate of Involuntary Admission (B1.4)
+renewalPeriods | To confirm | Length of each Renewal Certificate (first, second, later) from the Act
+expiryWarnings | 24 h and 4 h for assessment; 7 days and 2 days for admission and renewal | When expiry warnings go out (C1.2)
+examinationIntervals | To confirm | Any examination the Act or facility policy requires during a status (C2.1)
+actReviewDays | 30 | Default Community Treatment Plan review interval (G2.3). To confirm
+END
+# A. Form library
+## A1. Forms from configuration
+TABLE 1000,8632
+ID | Rule
+A1.1 | Every form in the Mental Health Forms Regulations is built as a structured form from formLibrary: same title, form number, wording and fields as the regulation, with a printable layout that matches the paper form.
+A1.2 | The starting set (names from GNWT public information; numbers and full list to confirm): Certificate of Involuntary Assessment; Certificate of Involuntary Admission; Renewal Certificate; Certificate appointing a Substitute Decision Maker; Notice of rights to the patient; Notice to the person to be notified; Assisted Community Treatment forms and the Community Treatment Plan; Apprehension, conveyance and transfer forms; Application to the Mental Health Act Review Board; Discharge or change of status to voluntary.
+A1.3 | Each form type lists the professions allowed to sign it. Tiger checks the signer's profession and current licence before signing (R.3).
+A1.4 | Forms that need an examination record the date and time of the examination separately from the signing time, and the place.
+A1.5 | Required fields must be filled before signing. Fields that come from the record (name, date of birth, health card, facility) are filled in and can be checked but not typed over; a mismatch must be fixed in registration.
+A1.6 | A new form version from the Department is loaded as a new formLibrary version with its effective date. Forms started before that date finish on their own version.
+END
+## A2. Completing and filing
+TABLE 1000,8632
+ID | Rule
+A2.1 | "Mental Health Act" on the patient record opens the legal record: current status, timeline (B3.2), forms and actions available for that status (for example "Renew", "Discharge", "Start ACT").
+A2.2 | A signed form goes to the facility MHA coordinator's queue as "To check and file". The coordinator checks it, files it (state Filed) and sends any notices linked to it (D2).
+A2.3 | Paper forms completed during downtime or by a provider without Tiger access are scanned and attached to a form record with the key fields typed in (form type, signer, examination and signing times). They start the same timers as electronic forms.
+A2.4 | Printing a form prints the regulation layout with "Printed from Tiger by <user> on <date time>" in the footer.
+END
+## A3. Other legal documents
+TABLE 1000,8632
+ID | Rule
+A3.1 | Court orders, orders under other Acts, advance directives and powers of attorney for personal care can be stored in the legal record with type, issuing body, dates and the scanned document.
+A3.2 | Stored documents with an end date raise an expiry warning like certificates (C1.2).
+END
+# B. Legal status
+## B1. Statuses
+TABLE 1000,8632
+ID | Rule
+B1.1 | Statuses: Voluntary; Voluntary held (up to voluntaryHoldHours); Involuntary assessment (up to assessmentHours); Involuntary admission (up to admissionDays); Involuntary admission renewed (renewalPeriods); Assisted Community Treatment; None.
+B1.2 | Voluntary held starts when a doctor records that a voluntary patient who wants to leave is held to decide on involuntary admission. The doctor must record the examination within the hold.
+B1.3 | Involuntary assessment starts when a Certificate of Involuntary Assessment is signed and lets a designated facility hold the person for up to assessmentHours.
+B1.4 | Involuntary admission starts when a doctor signs a Certificate of Involuntary Admission after a psychiatric assessment. The form records the three criteria from the Act (mental health disorder; likely serious harm to self or others or serious mental or physical decline; not willing or able to be voluntary) as separate required fields with the doctor's reasons.
+B1.5 | A Renewal Certificate signed before expiry extends the status for the next renewal period. One signed after expiry is not allowed: the form tells the user "The certificate expired on <date time>. A renewal cannot be signed after expiry."
+B1.6 | A status ends by discharge, change to voluntary, transfer of the involuntary patient to Assisted Community Treatment, a Review Board decision, expiry without renewal, or death. Each end records the reason and the form or decision that ended it.
+B1.7 | A status is held at a designated facility (designatedFacilities). Signing a certificate that names a facility that is not designated is blocked.
+END
+## B2. Transfers between facilities
+TABLE 1000,8632
+ID | Rule
+B2.1 | Transferring an involuntary patient to another designated facility records the transfer form and the conveyance (H). The status continues with the receiving facility, keeping its expiry.
+B2.2 | The receiving facility's MHA coordinator gets a task "Incoming involuntary patient: check forms" with the forms attached.
+END
+## B3. Showing the status
+TABLE 1000,8632
+ID | Rule
+B3.1 | Every user with access to the patient sees a legal status badge in the patient header, for example "MHA: Involuntary admission, expires 25 Dec 2026 14:00", in purple. This is the only part of the legal record visible to users without View legal record.
+B3.2 | The legal record shows a timeline of statuses, forms, notices, examinations, Review Board events and ACT reviews, newest first.
+B3.3 | The badge is also on appointment lists, the hospital census feed (if one is integrated) and the intake queue (Intake PRD G2.1).
+END
+# C. Timers and examinations
+## C1. Expiry
+TABLE 1000,8632
+ID | Rule
+C1.1 | Each timed status shows time remaining. The MHA coordinator's dashboard lists every current status at their facility sorted by expiry.
+C1.2 | Expiry warnings (expiryWarnings) go to the attending doctor, the most responsible psychiatrist and the facility MHA coordinator, in the app and as a task. Warnings say only "MHA certificate expiring for <patient> at <time>"; no reasons or clinical content.
+C1.3 | When a status reaches its expiry with no renewal, discharge or change recorded, it is marked "Expired: decision not recorded" in red, the coordinator and the program lead are alerted, and the badge shows "MHA status expired: check". Tiger does not change the person's legal status by itself beyond this flag.
+C1.4 | All times are stored and shown in the facility's local time, with the time zone shown on printed forms.
+END
+## C2. Examinations
+TABLE 1000,8632
+ID | Rule
+C2.1 | Each status lists the examinations the Act or facility policy requires (examinationIntervals). An examination record has the examiner, time, outcome (Still meets criteria \| No longer meets criteria \| Change to voluntary \| Other) and a note.
+C2.2 | "No longer meets criteria" prompts the doctor to sign the discharge or change of status form.
+C2.3 | Examinations due and overdue appear on the doctor's work list.
+END
+# D. Patient rights and people to notify
+## D1. Rights notice
+TABLE 1000,8632
+ID | Rule
+D1.1 | Signing a certificate creates a task "Give rights notice" for the nurse or worker caring for the patient. The task stays open, and the status shows "Rights notice not given", until a rights notice is recorded.
+D1.2 | The rights notice records who gave it, when, how (verbal and written, written only, with an interpreter), the language, and what the patient said. The written notice prints in the patient's preferred language where a translation is configured.
+D1.3 | The rights listed come from the configured notice text. Starting text from GNWT public information: know why they are held; apply to the Review Board; name a person to be notified; contact a lawyer and talk in private; be informed and ask about care; consent to or refuse treatment (unless a substitute decision maker is appointed); talk to their substitute decision maker; have visitors; make and receive calls; send and receive mail. Text to confirm with NWT HSS.
+D1.4 | If a right is limited because of risk of harm (for example phone calls), the limit, reason, who decided and review time are recorded, shown on the legal record and reviewed at each examination.
+D1.5 | Each renewal creates a new rights notice task.
+END
+## D2. Person to be notified and lawyer
+TABLE 1000,8632
+ID | Rule
+D2.1 | The patient can name a person to be notified. The person's name, relationship and contact are recorded, with the patient's choice of what to tell them.
+D2.2 | When a form that needs notice is filed (A2.2), Tiger creates the notice from the template, and the coordinator records how and when it was given (phone, letter, in person, email).
+D2.3 | Requests to contact a lawyer are recorded with the time asked and the time the call took place. A delay over 24 hours shows on the coordinator's dashboard.
+END
+## D3. Substitute decision maker
+TABLE 1000,8632
+ID | Rule
+D3.1 | A doctor who finds the patient not able to make a treatment decision records the capacity finding and can appoint a substitute decision maker with the configured certificate form.
+D3.2 | The form records the person, relationship, the patient's wishes considered, and the checks from the Act shown in GNWT information: personal contact with the patient in the last 12 months, mentally competent, available and willing. The substitute decision maker's signature confirming the relationship is captured on screen, on a tablet or as a scanned page.
+D3.3 | An active substitute decision maker shows on the legal record, on the patient header next to the legal status, and in the consent section of the episode (Intake PRD B4.2 with legal authority "Substitute decision-maker").
+D3.4 | Treatment consent records for the patient show who consented: the patient or the substitute decision maker.
+D3.5 | Ending an appointment (patient regains capacity, the person withdraws, or another is appointed) records the reason and date.
+END
+# E. Review Board
+TABLE 1000,8632
+ID | Rule
+E1.1 | An application to the Mental Health Act Review Board can be recorded for the patient, their substitute decision maker or another person on the patient's behalf, with the subject (for example involuntary admission, renewal, treatment decision).
+E1.2 | The coordinator sends the application by the Board's chosen channel (email or fax in the demo; to confirm) and records when. The status shows "Review Board application pending" until a decision is recorded.
+E1.3 | Hearing dates are recorded and appear on the doctor's and coordinator's calendars; the coordinator prepares the record extract for the hearing from the legal record and the episode, and the extract is logged.
+E1.4 | The Board's decision is recorded with date and document. A decision that ends or changes the status ends or changes it in Tiger (B1.6) and notifies the doctor and coordinator. Board decisions are binding; Tiger shows "Review Board decision: <summary>" on the legal record.
+END
+# F. Privacy
+TABLE 1000,8632
+ID | Rule
+F1.1 | The legal record is kept apart from the clinical record (Appendix D 4.4.5). Only users with View legal record open it. Everyone else sees only the status badge (B3.1).
+F1.2 | The legal record is not part of the mental health episode's consent to share (Intake PRD F2). Sharing it outside health needs a legal basis recorded by the coordinator.
+F1.3 | Masking an episode (Intake PRD F3.1) does not hide the legal status badge while a status is current, because staff need it for safety. It hides past statuses.
+F1.4 | The patient portal shows the patient's current status, rights notice and Review Board information with contact details, but not the forms' clinical reasons unless released (Intake PRD F4.1).
+F1.5 | Every open, print and export of a legal record is logged and in the Privacy officer's report.
+F2.1 | Profile parity: Profile custom forms (JFA and web forms), document management and attachments, tasks and recalls, privacy rights and patient alerts provide the same functions today through configuration; Tiger provides them as built-in screens driven by formLibrary.
+END
+# G. Assisted Community Treatment
+## G1. Starting ACT
+TABLE 1000,8632
+ID | Rule
+G1.1 | "Start ACT" is available to the doctor for a patient with a current involuntary status. It walks through the steps from the Act's ACT process: doctor's assessment that the patient can live safely in the community; community supports identified; Community Treatment Plan developed and signed; ACT form signed.
+G1.2 | The patient stays an involuntary patient of the designated facility while on ACT. The badge shows "MHA: Assisted Community Treatment, <facility>, review <date>".
+G1.3 | The patient's home community care team (for example the community health centre and the case worker) is added to the ACT team, with the patient's knowledge, and gets the plan and the review schedule.
+END
+## G2. Community Treatment Plan
+TABLE 1000,8632
+ID | Rule
+G2.1 | The Community Treatment Plan is a signed agreement listing each agreement, who is responsible, how often and where (for example "Check in with the nurse for medication three times a week", "Supper with a family member once a week", "Help an Elder once a week").
+G2.2 | Team members can be health staff (Tiger users) or community supports (family, friends, spiritual supports, Elders, recreation staff) recorded as people without Tiger access. Every member signs: on screen, on a tablet, or on a printed page that is scanned.
+G2.3 | Each agreement becomes a planned item in the patient's care plan (Care plan PRD C1) owned by the responsible team member, or by the case worker for community supports, so the work list and overdue rules apply.
+G2.4 | Check-ins are recorded against the agreement (done, missed, with a note). Health staff record them in Tiger; community supports report to the case worker, who records them with the source.
+G2.5 | Missed agreements past a configured number in a period (default 2 in 7 days, to confirm) create a task for the doctor and case worker: "ACT plan not followed: review". Tiger never changes the legal status on missed agreements.
+G2.6 | ACT reviews happen every actReviewDays and as the Act requires. A review records the doctor's assessment and the outcome: continue, change the plan, return to the facility, or end the involuntary status.
+G2.7 | Team meetings are recorded as Care plan PRD session notes of type Case management, linked to the plan.
+END
+# H. Apprehension, conveyance and transfer
+TABLE 1000,8632
+ID | Rule
+H1.1 | Forms under the Apprehension, Conveyance and Transfer Regulations (to confirm) are in the form library. A signed form that authorises conveyance creates a conveyance record with from, to and how.
+H1.2 | The conveyance record tracks requested, departed and arrived times. Arrival at the designated facility starts any status that begins on arrival (to confirm per form).
+H1.3 | Conveyance from a community without road access shows the expected transport (for example medevac), and links to the Medical Travel request when there is one (Scheduling PRD).
+H1.4 | A health centre that sends a person for involuntary assessment can see the arrival time and the receiving facility's status badge, but not the receiving facility's clinical notes unless on the care team.
+END
+# Reports
+TABLE 1000,8632
+ID | Rule
+RP.1 | Mental Health Act activity report per facility and period: certificates by type, renewals, average length of each status, ACT starts and ends, Review Board applications and outcomes, rights notices given within 24 hours (percent).
+RP.2 | Compliance report: certificates that expired without a recorded decision, rights notices late or missing, examinations overdue, lawyer contacts delayed.
+RP.3 | Department reports are de-identified, with counts below 5 shown as "fewer than 5".
+END
+# I. Edge cases
+TABLE 900,3400,5332
+ID | Case | Expected behaviour
+I1 | Paper certificate signed at a remote health centre during downtime | Scanned and keyed later (A2.3); timer starts from the signing time on the paper form, not the keying time
+I2 | Renewal signed 10 minutes after expiry | Blocked (B1.5); the coordinator is alerted (C1.3)
+I3 | Patient is a youth in care of Child and Family Services | The Act has no age limit; the custodian is recorded as person to notify and in guardian details (Intake PRD B4.4)
+I4 | Patient on ACT moves to another community | Doctor reviews the plan (G2.6); team members updated; the new community's care team added
+I5 | Two certificates for the same person at two facilities | Second one blocked with "An involuntary status is already active at <facility>"; transfer (B2) must be used
+I6 | Signer's licence has lapsed in the provider register | Sign hidden (R.3); the form can be saved Draft for another allowed signer
+I7 | Patient dies while involuntary | Status ended with reason Death; coordinator task to notify as the Act and regulations require (to confirm)
+I8 | Review Board decision received after the certificate already expired | Decision recorded against the ended status for the record; no status change
+END
+# J. Seed data
+Fictional people. demoToday is 25 November 2026.
+TABLE 2600,7032
+Item | Seed
+Designated facilities | Stanton Territorial Hospital (Yellowknife), Inuvik Regional Hospital, Hay River Health Centre, Fort Smith Health and Social Services Centre. GNWT pages list three or four; to confirm (M2)
+Form library | The starting forms in A1.2, with placeholder numbers MHA-1 to MHA-10 until confirmed
+Users | Dr. Ruth Okpik (psychiatrist, Stanton); Dr. Sam Ito (physician, Inuvik); Jo Bennett (community health nurse, Tuktoyaktuk; not allowed to sign certificates); Alex Kaye (MHA coordinator, Stanton); Kim Tanaka (case worker, YKC)
+Patient | River Lafleur, 34 y, home community Tuktoyaktuk, on the Community Counselling program, mother Nora Lafleur named as person to notify
+Community supports | Nora Lafleur (mother); Elder Paul Gruben; recreation coordinator Tuktoyaktuk
+END
+# K. Demo script and acceptance tests
+Run in order. Use the user picker for each step's user.
+TABLE 500,3300,4632,1200
+# | Do | Expect | Rules
+1 | As Jo Bennett at Tuktoyaktuk, open River's Mental Health Act record and try to sign a Certificate of Involuntary Assessment | Sign hidden; saved as Draft only | R.3, A1.3
+2 | As Dr. Ito, examine River (virtual) and sign the certificate naming Inuvik Regional Hospital | Status Involuntary assessment, expires in 72 hours; purple badge for every user; rights notice task created | B1.3, B3.1, D1.1
+3 | Record the conveyance by medevac from Tuktoyaktuk to Inuvik; record arrival | Departure and arrival times on the timeline; Jo sees arrival and the badge only | H1.1, H1.2, H1.4
+4 | As a nurse at Inuvik, give the rights notice verbally and in writing; record Nora as person to notify | Rights notice recorded; notice to Nora generated for the coordinator | D1.2, D2.1, D2.2
+5 | Transfer River to Stanton; as Alex Kaye check the incoming forms | Status continues with the same expiry at Stanton; coordinator task | B2.1, B2.2
+6 | As Dr. Okpik, sign a Certificate of Involuntary Admission with the three criteria | Status Involuntary admission, 30 days; new rights notice task | B1.4, D1.5
+7 | Record that River cannot make a treatment decision; appoint Nora as substitute decision maker with her signature on a tablet | SDM shown on the header and legal record; consent records show who consented | D3.1 to D3.4
+8 | Record an application to the Review Board by River; record a hearing date | "Review Board application pending"; hearing on Dr. Okpik's and Alex's calendars | E1.1 to E1.3
+9 | Record the decision: certificate upheld | Decision on the legal record; status unchanged | E1.4
+10 | Advance the clock to 7 days before expiry | Warnings to Dr. Okpik and Alex with no clinical content; listed on Alex's dashboard | C1.1, C1.2
+11 | Start ACT: assessment, supports (Nora, Elder Paul Gruben, recreation coordinator, Jo Bennett, Kim), agreements, signatures | Plan Active; badge shows ACT; each agreement is a planned item on River's care plan | G1.1 to G1.3, G2.1 to G2.3
+12 | Record two missed medication check-ins in 7 days | Task "ACT plan not followed: review" for Dr. Okpik and Kim; status unchanged | G2.4, G2.5
+13 | Advance past the ACT review date without a review; then advance past the status expiry without a decision | Review overdue on the doctor's list; then "Expired: decision not recorded" in red and the coordinator alerted | G2.6, C1.3
+14 | As Jo Bennett, try to open the legal record | Not allowed; badge only | F1.1
+15 | Run the compliance report and the de-identified Department report | Expired-without-decision listed; counts below 5 suppressed | RP.2, RP.3
+END
+# L. Traceability
+TABLE 1600,4400,3632
+Source | Point | Covered by
+RFP 8m | Manage legal documents including all forms related to the NWT Mental Health Act | A, B, D, E, G, H
+RFP 8n | Privacy within a specialty and facility | F
+RFP 8p | Parent or legal guardian on the file | D3, I3 (and Intake PRD B4)
+RFP 8h | Agencies outside health (Justice) | H1.1 (peace officer conveyance); Outside agencies PRD
+Appendix D 4.4.5 | Medico-legal record separate from the medical record, for authorised users only | F1.1
+Appendix D 4.2.7 | Consent in several formats | D3.2, D3.4, G2.2
+GNWT HSS Mental Health Act pages | Certificates (72 hours, 30 days, renewal), 24-hour hold, rights, SDM, Review Board, ACT and Community Treatment Plan, designated facilities | B, D, E, G, Config
+END
+# M. Open questions
+TABLE 900,8732
+# | Question
+M1 | Forms: the full list, numbers and wording in the Mental Health Forms Regulations, and who may sign each one (nurse practitioners, other health professionals).
+M2 | Designated facilities: GNWT pages list three (General information) or four (FAQ and ACT pages, including Fort Smith). Which is current?
+M3 | Renewal periods, required examinations and any notice deadlines in the Act and General Regulations.
+M4 | How does the Review Board want applications sent, and will it send decisions electronically?
+M5 | Which designated facilities will use Tiger for legal records, and which will use the hospital information system with an interface?
+M6 | ACT: who in the community records check-ins, and what pattern of missed agreements should prompt a review?
+M7 | The Act's PDF on the Justice site returned an error during research (25 November 2026). Get the current Act and regulations from NWT HSS for the build team.
+END

@@ -1,0 +1,281 @@
+TITLE: Mental health groups and community programs: group sessions, group charting, community programs and outreach
+SUB: Product Requirements Document  |  Version 1.0  |  25 November 2026  |  Draft for review
+# Goal
+Mental health and addictions teams run treatment groups, support groups and community programs as easily as one-to-one care. A facilitator takes attendance and documents a session once, and each participant's record gets the right note, without anyone's chart naming the other people in the room. Prevention and community programs that serve people who are not registered patients are counted and reported too. All of this works in a community with no connectivity.
+Targets: attendance and the shared note for a 10-person session recorded in 5 minutes or less; no participant record ever shows another participant's name; every session in a community program counted in program reports the day it syncs.
+This is step 3 of the Mental Health PRD set for NWT EV7124 Attachment E, Section 8 (items 8r, 8s and 8g). It uses the episode, care plan, consent and screening rules from the Mental health intake and screening PRD ("Intake PRD") and the Mental health assessment and care plan PRD ("Care plan PRD").
+> How to use this PRD: build every rule in sections A to G, Roles and permissions (R) and Privacy (F), load the seed data in section J, then run the demo script in section K. Every rule has a unique ID; tests and cross-references use these IDs.
+# Scope
+TABLE 4816,4816
+In scope | Out of scope
+A: group and program definitions: treatment groups, support groups, drop-in groups and community programs, with facilitators, eligibility, capacity and locations ;; B: enrolment from the care plan, referral or self-referral, waitlists and filling the next group ;; C: session scheduling: one-off and recurring, several facilitators, rooms and community venues, virtual sessions, reminders ;; D: attendance and group charting: a shared session note plus an individual note and measures for each participant ;; E: community programs and prevention events with unregistered participants (community as client), counted without identifiers ;; Offline group sessions (G) ;; Program and group reporting (H) ;; Audit log for the actions in this PRD | Any AI or machine-learning feature ;; Booking rules, room and resource scheduling, fleet and travel (Scheduling PRD); this PRD uses them for sessions ;; One-to-one assessment, care plans and session notes (Care plan PRD) ;; Public health group programs such as school immunisation (Public health PRD) ;; Video-visit software: virtual sessions use the Scheduling PRD's virtual visit link ;; Group billing and funding claims ;; Sharing with schools and other agencies (Outside agencies PRD)
+END
+# Users
+TABLE 2400,7232
+User | Does in this PRD
+Group facilitator (counsellor, psychologist, mental health nurse, community mental health worker) | Runs sessions, takes attendance, writes the shared note and individual notes
+Co-facilitator | Same as facilitator for sessions they are assigned to; may be an external partner without a Tiger account (A1.4)
+Program coordinator | Sets up groups and community programs, manages enrolment and waitlists, schedules sessions, reads program reports
+Assigned worker (Care plan PRD) | Refers a patient to a group from the care plan; sees their patient's group attendance and notes
+Program lead | Approves new groups; reads program reports across groups
+Clinic clerk | Books rooms and sends reminders; sees enrolment and attendance, not notes
+Participant | Attends; may complete pre and post measures in the portal or on a tablet (Intake PRD C4)
+END
+The demo build has the role switcher and user picker from the earlier Mental Health PRDs.
+# Roles and permissions
+## Permissions
+TABLE 2400,7232
+Permission | Covers
+View | See groups, sessions, enrolment and attendance in the user's program scope (Intake PRD F1.1)
+Facilitate | Take attendance, write and sign the shared note and individual notes for sessions the user facilitates
+Enrol | Enrol, withdraw and waitlist participants; schedule sessions
+Set up | Create and change groups and community programs
+Report | Run group and program reports
+Configure | Group types, note templates, measures, community event categories (Config)
+END
+## How would roles be set up (who can do what)
+Yes = allowed. - = not allowed and not shown (R.1).
+TABLE 2636,1166,1166,1166,1166,1166,1166
+Role | View | Facilitate | Enrol | Set up | Report | Configure
+Group facilitator | Yes | Own sessions | Own groups | - | Own groups | -
+Program coordinator | Yes | - | Yes | Yes | Yes | -
+Assigned worker | Own patients | - | Refer only (B1.1) | - | - | -
+Program lead | Yes | Yes | Yes | Yes (approve) | Yes | -
+Clinic clerk | Enrolment and attendance only | - | Schedule only | - | - | -
+Site administrator | - | - | - | - | - | Yes
+END
+## Rules
+TABLE 1000,8632
+ID | Rule
+R.1 | A permission not marked Yes is not allowed, and its buttons are hidden. If it is called anyway, return "You do not have permission to <action>." and write an audit entry. Permissions are checked on the server.
+R.2 | Nothing is ever hard-deleted. A wrong attendance mark or note is corrected with a reason and the change is kept in the history.
+R.3 | "Own sessions" and "Own groups" mean sessions or groups where the user is a facilitator or co-facilitator.
+END
+# Data
+TABLE 2000,4300,3332
+Record | Fields | Rule
+group | groupId, name, program, kind (Treatment \| Support \| Drop-in \| Community program), format (Closed \| Rolling \| Open), purpose, eligibility, capacity, minimum to run, facilitators[], location, mode (In person \| Virtual \| Mixed), sessionsPlanned, curriculum[], measures[], privacy (Confidential \| Standard), state (Draft \| Approved \| Running \| Finished \| Cancelled) | A1
+enrolment | enrolmentId, groupId, participantId, participantType (Patient \| Support person), episodeId, referredBy, state (Waitlisted \| Offered \| Enrolled \| Completed \| Withdrawn \| Declined), reason, groupAgreementSigned (date) | B1, B2
+session | sessionId, groupId, number, topic, start, duration, location, mode, facilitators[], state (Planned \| Held \| Cancelled) | C1
+attendance | sessionId, enrolmentId or walk-in personId, status (Attended \| Late \| Left early \| Did not attend \| Excused \| Cancelled by service) | D1
+sharedNote | sessionId, topic, content, activities, author, cosigners, state (Draft \| Signed) | D2. Never names participants
+individualNote | sessionId, participantId, episodeId, participation, content, goalsWorkedOn[], measures[], risk, author, state | D3
+communityEvent | eventId, program, kind, community, venue, date, duration, facilitators[], partners[], attendanceCounts {ageBand, gender, count}[], topics, materials, notes | E1. No identifiers
+auditEntry | userId, role, time, groupId, sessionId, patientId, action, details | Every open, attendance change, note sign, enrolment change, print and export
+END
+## Config
+TABLE 2600,1800,5232
+Key | Default | Rule
+groupTypes | Seed (J) | Templates for new groups: kind, format, curriculum, measures and note template
+minNoticeHours | 24 | Minimum notice for reminders and for cancelling a session (C2.3)
+dnaWithdrawAfter | 3 | Consecutive "Did not attend" before the facilitator is asked to review the enrolment (D1.4)
+ageBands | 0-11, 12-17, 18-24, 25-64, 65+ | Bands for community event counts (E1.2)
+smallCellSuppression | 5 | Counts below this are shown as "fewer than 5" in reports to anyone who is not a facilitator of that event (H1.3)
+offlineDays | 7 | Days an offline session may wait to sync before the device warns the user (G1.4)
+END
+# A. Groups and community programs
+## A1. Setting up a group
+TABLE 1000,8632
+ID | Rule
+A1.1 | A program coordinator creates a group from a group type (Config): name, program, kind, format, purpose, eligibility, capacity and minimum numbers, facilitators, location, mode, number of sessions and curriculum (one topic per session).
+A1.2 | Kinds: Treatment group (for example 8-week relapse prevention, CBT for depression); Support group (for example family and friends of people with addictions); Drop-in group (no enrolment, for example a weekly peer support circle); Community program (prevention and wellness activities that serve the community, E).
+A1.3 | Format: Closed (everyone starts together), Rolling (people join as places free up) or Open (anyone may attend any session).
+A1.4 | Facilitators can be Tiger users or external partners (for example an Elder, a peer support worker or a community organisation). External facilitators are named on the group and sessions but have no access to records; a Tiger facilitator documents for the session.
+A1.5 | A new group is Draft until the program lead approves it. An approved group appears in the program's group list and in referral choices (B1.1).
+A1.6 | Treatment and support groups are Confidential: enrolment, attendance and notes follow the privacy of the participant's mental health episode (Intake PRD F1).
+END
+# B. Enrolment and waitlists
+## B1. Referral and enrolment
+TABLE 1000,8632
+ID | Rule
+B1.1 | The assigned worker adds a group from the care plan as a planned item of kind Referral (Care plan PRD C1.6), choosing from groups the patient is eligible for. This creates an enrolment in state Waitlisted or Offered.
+B1.2 | People can also be referred by another provider, or self-refer (for example a support person). Self-referrals to a confidential group need an intake-lite record: name, contact, safe contact and reason (Intake PRD B3).
+B1.3 | Before the first session, each participant agrees to the group agreement (confidentiality, respect, attendance). The agreement and date are recorded on the enrolment; a participant cannot be marked Attended until it is recorded, or the facilitator records it at the first session.
+B1.4 | A support person (for example a spouse in a family support group, Use Case 3 C4) is enrolled as a participant in their own right. Their attendance and notes go in their own record, never in the record of the person they support. If they are not registered, the Patient registration PRD quick registration is used.
+B1.5 | Eligibility is checked at enrolment (age band, program, risk level). A participant whose latest risk level is High (Intake PRD D1.5) is enrolled only after the facilitator confirms "Suitable for group" with a note.
+END
+## B2. Waitlists
+TABLE 1000,8632
+ID | Rule
+B2.1 | Each group (or group type, for rolling groups) has a waitlist sorted by urgency of the referral, then date referred. The list shows name or episode alias, referrer, date and any notes.
+B2.2 | "Fill next group" offers the first people on the waitlist up to capacity for the next Closed group, or the next free places for a Rolling group (Appendix D 1.7.3). Offering sends a message by each person's safe contact and sets the enrolment to Offered.
+B2.3 | Offers not answered within 5 days go back to the waitlist, below people referred after them only if the coordinator chooses.
+B2.4 | Enrolment changes update the care plan item: Enrolled shows as "Ordered or booked", Completed as Done, Withdrawn or Declined with the reason (Care plan PRD C2.3).
+B2.5 | A Closed group that does not reach its minimum numbers 7 days before the first session is flagged for the coordinator to run, delay or cancel.
+END
+# C. Sessions
+## C1. Scheduling
+TABLE 1000,8632
+ID | Rule
+C1.1 | Sessions are created from the group: one-off, or recurring (weekly, fortnightly, on chosen days) for the planned number of sessions. Each session gets its number and curriculum topic.
+C1.2 | Sessions book the facilitators, room or community venue and any resources (for example a vehicle for a community visit) through the Scheduling PRD. A conflict for any facilitator or room is shown before saving.
+C1.3 | Virtual and mixed sessions get a virtual visit link from the Scheduling PRD, sent to each enrolled participant by their safe contact.
+C1.4 | Enrolled participants see group sessions in their own appointment list (and in the portal) as "<group name> session <n>". The appointment never shows who else is enrolled.
+C1.5 | Facilitators see the session on their schedule with the enrolment list and any flags they need (for example Safety alerts, Intake PRD E1.1).
+END
+## C2. Reminders and changes
+TABLE 1000,8632
+ID | Rule
+C2.1 | Reminders go to each participant by their safe contact (Intake PRD B3.2). If the participant does not allow the service to be named, the reminder says only "Appointment at <clinic> on <date time>".
+C2.2 | Moving or cancelling a session moves or cancels it for every participant and facilitator and sends the change by safe contact.
+C2.3 | Cancelling with less than minNoticeHours notice asks for a reason; attendance for that session is set to "Cancelled by service".
+C2.4 | One participant can cancel their own attendance in the portal; this sets Excused if before the session.
+END
+# D. Attendance and group charting
+## D1. Attendance
+TABLE 1000,8632
+ID | Rule
+D1.1 | The session screen lists enrolled participants with one-tap attendance: Attended, Late, Left early, Did not attend, Excused. "Mark all attended" then change the exceptions.
+D1.2 | Drop-in and Open groups allow "Add walk-in": search for a registered person, or record an unnamed attendee as a count only (E1.3).
+D1.3 | Attendance is saved to each participant's record as a group visit in their episode (or, for a support person, their own record), with the group name, session number, date and status.
+D1.4 | dnaWithdrawAfter consecutive Did not attend creates a task for the facilitator and the participant's assigned worker: "Review group enrolment".
+D1.5 | Attendance counts per session (enrolled, attended, did not attend) are kept on the session for reporting.
+END
+## D2. Shared session note
+TABLE 1000,8632
+ID | Rule
+D2.1 | The facilitator writes one shared note per session: topic, activities, materials, themes discussed in general terms, and plans for the next session. The program's note template (Config) structures it.
+D2.2 | The shared note is copied into each attending participant's record. It must not contain participant names or details about any one participant; the form says so above the text box.
+D2.3 | In each participant's record, the group visit shows the shared note, the facilitators and "<n> participants". It never lists the other participants (8r privacy).
+D2.4 | If the facilitator changes the shared note after signing, the addendum is added to every copy.
+D2.5 | Co-facilitators who are Tiger users can co-sign the shared note.
+END
+## D3. Individual notes and measures
+TABLE 1000,8632
+ID | Rule
+D3.1 | For each attending participant, the facilitator can add an individual note: participation (Active \| Quiet \| Disruptive \| Left early), anything specific to that person, goals worked on from their care plan, and any concerns. Individual notes are written in that participant's record only.
+D3.2 | The session screen shows each participant's care plan goals linked to this group, so the facilitator can tick goals worked on and rate progress (Care plan PRD E2.1) without opening each chart.
+D3.3 | Pre and post measures set on the group (for example PHQ-9 at sessions 1 and 8, or a session rating scale every session) are listed per participant. They can be given on paper and entered, on a tablet, or sent to the portal before the session (Intake PRD C4.1).
+D3.4 | A risk concern noted during a group (for example a participant speaks of self-harm) opens the risk screen and safety action rules for that participant (Intake PRD D1 and D2). The group screen shows "Safety action needed" beside them until done.
+D3.5 | "Sign all" signs the shared note and every individual note the facilitator wrote for the session in one step. Notes not signed in 48 hours follow Care plan PRD D1.5.
+D3.6 | Bulk message (Appendix D 3.1.11): the facilitator can send one message (for example a handout or a session change) to every enrolled participant, each by their own safe contact. Recipients never see each other.
+END
+# E. Community programs and prevention
+## E1. Community events
+TABLE 1000,8632
+ID | Rule
+E1.1 | A community program (A1.2) runs community events: for example a school mental health promotion session, a suicide prevention workshop, an on-the-land wellness program or a community wellness gathering. Each event records program, kind, community, venue, date, duration, facilitators, partners, topics and materials.
+E1.2 | Participants at community events are usually not registered patients. Attendance is counted by ageBand and gender (Woman \| Man \| Another gender \| Not recorded), with no names or identifiers (community as client).
+E1.3 | A named person who attends can also be added to their own record (for example a known client), if they agree. Their attendance then appears in their record as a community event visit, and they are also counted once in the totals.
+E1.4 | If a concern about one person comes up at a community event, the facilitator can start an intake for that person (Intake PRD A1.1). The event record shows only "1 follow-up started".
+E1.5 | Community events can be planned ahead as a series (for example 6 weekly school visits) and scheduled like sessions (C1.2), with the venue in the community.
+END
+## E2. Program partners
+TABLE 1000,8632
+ID | Rule
+E2.1 | Partners (schools, community governments, Indigenous governments and organisations, non-profit groups) are kept in a partner list with contact details. They are named on events and groups but have no access to Tiger.
+E2.2 | A partner report (H1.2) gives counts only, with small-cell suppression, so it can be shared with a partner without any personal information.
+END
+# F. Privacy
+TABLE 1000,8632
+ID | Rule
+F1.1 | Enrolment in a confidential group is part of the participant's episode and visible only to people who can see that episode (Intake PRD F1.1), plus the group's facilitators and the program coordinator.
+F1.2 | Facilitators see, for each enrolled participant, only what they need for the group: name or alias, safe contact, alerts, care plan goals linked to the group, and risk level. They do not see the rest of the episode unless they are on the care team.
+F1.3 | Group lists, attendance sheets and printouts carry "Confidential" and are logged when printed (Care plan PRD F3.2). A printed attendance sheet shows aliases where set.
+F1.4 | No participant's record ever shows another participant's name, through the shared note, attendance, messages or measures (D2.3, D3.6).
+F1.5 | Masking (Intake PRD F3.1) of a participant's episode hides their group visits from everyone outside the care team, including other facilitators of later groups.
+F1.6 | Community event records hold no identifiers (E1.2) and are not confidential; reports still apply smallCellSuppression.
+END
+## F2. Profile parity
+TABLE 4816,4816
+Profile today | Tiger
+Group appointments with participant registration, attendance and providers | Groups, enrolment, sessions and attendance (A to D)
+Group appointment documentation; encounter per participant | Shared note copied to each participant plus individual notes (D2, D3)
+Community-as-a-client modelling | Community events with counts and no identifiers (E1)
+Waitlists | Group waitlists and "Fill next group" (B2)
+Bulk messaging | Bulk message by safe contact (D3.6)
+Offline deployment | Offline group sessions and community events (G)
+Patient groups and reports | Group and program reports (H)
+END
+# G. Offline sessions
+TABLE 1000,8632
+ID | Rule
+G1.1 | A facilitator can take a session or community event offline on a mobile device before leaving connectivity (8g). The device holds the session, the enrolment list with the limited view in F1.2, and the measures to give.
+G1.2 | Offline, the facilitator can take attendance, add walk-ins and counts, write the shared and individual notes, record measures and the group agreement, and print an attendance sheet or handout to a connected printer.
+G1.3 | Risk rules run on the device (Intake PRD C5.2): a risk concern shows the safety action screen offline and escalates on sync.
+G1.4 | On reconnection everything syncs with its original times. If a session is not synced within offlineDays the device warns the user each day. Device data is encrypted and removed after sync.
+G1.5 | If the same session was changed online while the device was offline (for example a participant withdrawn), sync keeps both and lists the conflict for the facilitator to resolve; nothing is overwritten silently.
+END
+# H. Reporting
+TABLE 1000,8632
+ID | Rule
+H1.1 | Group report per program and period: groups run, sessions held and cancelled, enrolled, mean attendance per session, completion rate (attended a set share of sessions, default 75%), withdrawals with reasons, waitlist size and wait time.
+H1.2 | Community program report: events by kind and community, total and per age band and gender counts, partners, hours delivered, follow-ups started.
+H1.3 | Outcome report: for each group with pre and post measures, the number with both, mean change, and percent improved (using Care plan PRD E3 thresholds).
+H1.4 | Counts below smallCellSuppression are shown as "fewer than 5" to anyone who is not a facilitator of that group or event.
+H1.5 | Group and community activity is also counted in the Care plan PRD program measures (E4), so a program sees one-to-one and group work together.
+END
+# I. Edge cases
+TABLE 900,3400,5332
+ID | Case | Expected behaviour
+I1 | Two people in the same group are spouses, and one has masked their episode | Each sees only their own record; the masked participant's group visits are hidden from anyone outside their care team (F1.5)
+I2 | A facilitator writes a participant's name in the shared note | The note is copied as written. Before signing, the form shows "Check: no participant names in the shared note"; the program lead can correct it by addendum, which updates every copy (D2.4)
+I3 | A participant joins a rolling group at session 5 | Enrolled from session 5; reports count sessions offered from their start date
+I4 | Session held but the facilitator is off sick, so a colleague facilitates | Colleague added to the session as facilitator before attendance; they get Facilitate for that session only
+I5 | Walk-in at a drop-in group gives a name but no other details | Counted as an unnamed attendee (D1.2); the facilitator can start an intake if needed (E1.4)
+I6 | Community event with 3 youth attendees, shown in a partner report | Shown as "fewer than 5" (H1.4)
+I7 | Offline device lost before sync | Data is encrypted on the device; the facilitator reports it and the Privacy officer records an incident; the session is re-entered from memory as a late entry
+I8 | A support person in a family group is also a patient on the same program | Their support group attendance goes in their own record; whether it sits in their existing episode or a new one is the coordinator's choice at enrolment
+END
+# J. Seed data
+Continues the earlier Mental Health PRD seed. demoToday is 25 November 2026.
+## Groups and programs
+TABLE 2600,2000,5032
+Group | Kind and format | Details
+Family and friends support group, YKC | Support, Rolling | Facilitator Greg Arden. Tuesdays 18:00, 10 places. Confidential
+Relapse prevention, YKC | Treatment, Closed, 8 sessions | Facilitators Kim Tanaka and peer support worker Lee Sabourin (external). Minimum 4, capacity 10. PHQ-9 and AUDIT-C at sessions 1 and 8
+Youth wellness circle, INU | Drop-in | Facilitator Chris Firth with an Elder (external) at the high school
+Tulita community wellness, TUL | Community program | Facilitator Robin Hale (community mental health worker). Monthly gatherings and an on-the-land program in spring
+END
+## Participants
+TABLE 2600,7032
+Person | Starting state
+Shawn | Registered patient. Self-refers to the Family and friends support group (Use Case 3 C4)
+Sage (alias Dakotah) | On the Relapse prevention waitlist from the care plan; back from treatment
+Five fictional patients: Alex Moreau, Bailey Tran, Casey Nolan, Drew Paquette, Emery Long | On the Relapse prevention waitlist; Casey Nolan's latest risk level is High
+END
+# K. Demo script and acceptance tests
+Run in order. Use the user picker for each step's user.
+TABLE 500,3300,4632,1200
+# | Do | Expect | Rules
+1 | As the program coordinator, create "Relapse prevention" from its group type and submit; as Morgan Lee, approve | Group Approved and offered in referral choices | A1.1, A1.5
+2 | As Kim, add the group to Sage's care plan as a referral | Sage on the waitlist; care plan item shows Waitlisted | B1.1, B2.4
+3 | As the coordinator, "Fill next group" | Six people offered; Casey Nolan needs "Suitable for group" before enrolment; offers go by each safe contact | B2.2, B1.5
+4 | Enrol everyone who accepts; schedule 8 weekly sessions | Sessions on Kim's schedule with Lee Sabourin named; Sage's portal shows "Relapse prevention session 1" with no other names | C1.1, C1.4, A1.4
+5 | As Shawn (portal), self-refer to the Family and friends support group; as Greg, enrol him | Enrolment in Shawn's own record; nothing added to Sage's record | B1.2, B1.4
+6 | Open session 1. Record the group agreement for each participant, mark all attended, then mark Drew Did not attend | Attendance saved to each participant's episode as a group visit | B1.3, D1.1, D1.3
+7 | Write the shared note; add individual notes for Sage (goal "Stay sober" ticked, rating 6) and Casey; enter PHQ-9 and AUDIT-C | Sage's record shows the shared note, "5 participants" and their own note only | D2.2, D2.3, D3.1, D3.2, D3.3
+8 | In Casey's individual note, record that Casey spoke about self-harm | Risk screen and safety action screen open for Casey; "Safety action needed" shown until done | D3.4
+9 | Sign all | Shared note and individual notes signed in one step | D3.5
+10 | As Dana Wu (primary care, consent Summary and care plan for Sage) open Sage's record | Group visits are not shown: they are session documentation, not the care plan | F1.1, Care plan PRD F1.1
+11 | Mark Drew Did not attend for sessions 2 and 3 | Task "Review group enrolment" for the facilitator and Drew's assigned worker | D1.4
+12 | Send a handout to all participants | Each gets it by their own safe contact; nobody sees other recipients | D3.6
+13 | As Robin Hale, take the Tulita gathering offline; record counts (12 adults, 3 youth, 2 Elders), topics and a partner; reconnect | Event synced with original times; no names stored | G1.1, G1.4, E1.2
+14 | Run the community program report as the program lead and as a partner report | Youth count shows 3 for Robin, "fewer than 5" in the partner report | H1.2, H1.4, E2.2
+15 | After session 8, run the outcome report | Participants with both measures, mean change and percent improved | H1.3
+16 | Mask Sage's episode (Intake PRD F3.1); as the facilitator of a later group, look up Sage | Past group visits hidden outside the care team | F1.5
+END
+# L. Traceability
+TABLE 1600,4400,3632
+Source | Point | Covered by
+RFP 8r | Group-based charting, including group treatment and group prevention | D, E
+RFP 8s | Programs offered in the community | E, C1.2, A1.4
+RFP 8g | Offline mobile devices, including mental health group sessions and printing | G
+RFP 8q | Patient and family enter outcomes | D3.3
+UC3 C4 | Spouse joins a family support group while the patient is in residential treatment | B1.4, seed (Shawn)
+UC3 E1 | Couple session | Care plan PRD D3.1
+Appendix D 1.1.17, 1.1.26 | Group booking; group and day programming in the community | C1, A1, E1.5
+Appendix D 1.7.3 | Next group of patients from a waitlist | B2.2
+Appendix D 3.1.11 | One message to several patients (group counselling) | D3.6
+Appendix D 4.1.63 | Group based charting: group treatment and group prevention | D, E
+Appendix D 4.4.4 | Services for family members of registered patients | B1.4
+END
+# M. Open questions
+TABLE 900,8732
+# | Question
+M1 | Which groups and community programs does NWT run today, in which communities, and who runs them (health staff or partners)?
+M2 | Community event counts: are age band and gender enough, or does NWT report by Indigenous identity or community of residence (and with what consent)?
+M3 | Should support group attendance for a support person sit in their own episode always, or can programs choose (I8)?
+M4 | Completion rate: is 75% of sessions the right definition for NWT reporting?
+M5 | Partner reports: which partners receive them and how often?
+END
